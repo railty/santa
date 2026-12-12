@@ -10,11 +10,14 @@ function parseArgs(argv: string[]) {
   let workerId: string | undefined;
   let pollIntervalMs: number | undefined;
   let once = false;
+  let drain = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--once") {
       once = true;
+    } else if (arg === "--drain") {
+      drain = true;
     } else if (arg === "--provider" && argv[i + 1]) {
       const val = argv[++i].toLowerCase();
       if (val === "comfyui") providerFilter = ["any", "comfyui"];
@@ -28,7 +31,7 @@ function parseArgs(argv: string[]) {
     }
   }
 
-  return { providerFilter, workerId, pollIntervalMs, once };
+  return { providerFilter, workerId, pollIntervalMs, once, drain };
 }
 
 async function runPreflightChecks(): Promise<boolean> {
@@ -118,6 +121,7 @@ async function main() {
     providers: args.providerFilter,
     pollIntervalMs: args.pollIntervalMs,
     once: args.once,
+    drain: args.drain,
     onIdleExit: () => process.exit(0),
   });
 

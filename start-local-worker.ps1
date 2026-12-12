@@ -13,6 +13,7 @@ param(
   [ValidateSet("", "comfyui", "replicate", "any")]
   [string]$Provider = "",
   [switch]$Once,
+  [switch]$Drain,
   [int]$PollMs = 0,
   [string]$WorkerId = ""
 )
@@ -21,9 +22,14 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ServerDir = Join-Path $RepoRoot "server"
 
+if ($Provider -eq "comfyui" -or $Provider -eq "replicate") {
+  $env:VIDEO_PROVIDER = $Provider
+}
+
 $WorkerArgs = @()
 if ($Provider) { $WorkerArgs += @("--provider", $Provider) }
 if ($Once)     { $WorkerArgs += "--once" }
+if ($Drain)    { $WorkerArgs += "--drain" }
 if ($PollMs -ge 1000) { $WorkerArgs += @("--poll", "$PollMs") }
 if ($WorkerId) { $WorkerArgs += @("--worker-id", $WorkerId) }
 

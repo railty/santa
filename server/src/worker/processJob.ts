@@ -201,6 +201,7 @@ export function startSupabaseWorkerLoop(options?: {
   providers?: Array<"any" | "comfyui" | "replicate">;
   pollIntervalMs?: number;
   once?: boolean;
+  drain?: boolean;
   onIdleExit?: () => void;
 }): WorkerLoopHandle {
   const provider = getVideoProvider();
@@ -214,14 +215,16 @@ export function startSupabaseWorkerLoop(options?: {
   ];
   const pollIntervalMs = options?.pollIntervalMs ?? config.queue.pollIntervalMs;
   const once = Boolean(options?.once);
+  const drain = Boolean(options?.drain);
 
   let stopped = false;
   let busy = false;
   let activeJobPromise: Promise<void> | null = null;
   let sweepCounter = 0;
 
+  const modeLabel = once ? " (once mode)" : drain ? " (drain mode)" : "";
   console.log(
-    `[worker] started (${workerId}) — polling Supabase queue for [${providers.join(", ")}] every ${pollIntervalMs}ms${once ? " (once mode)" : ""}`,
+    `[worker] started (${workerId}) — polling Supabase queue for [${providers.join(", ")}] every ${pollIntervalMs}ms${modeLabel}`,
   );
 
   const tick = async () => {
@@ -250,9 +253,14 @@ export function startSupabaseWorkerLoop(options?: {
             stopped = true;
             clearInterval(timer);
             options?.onIdleExit?.();
+          } else if (drain && !stopped) {
+            // Immediately check for another queued job without waiting for pollIntervalMs
+            setTimeout(() => void tick(), 250);
           }
-        } else if (once) {
-          console.log("[worker] no queued jobs found (--once mode); exiting.");
+        } else if (once || drain) {
+          console.log(
+            `[worker] no queued jobs found (${once ? "--once" : "--drain"} mode); exiting.`,
+          );
           stopped = true;
           clearInterval(timer);
           options?.onIdleExit?.();

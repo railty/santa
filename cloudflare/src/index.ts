@@ -1,6 +1,6 @@
 interface WorkerEnv extends Env {
-  APP_BASE_URL?: string;
   R2_PUBLIC_BASE_URL?: string;
+  GITHUB_DISPATCH_TOKEN?: string;
 }
 
 type DurationMode = "15s" | "30s";
@@ -173,6 +173,43 @@ async function sendQueuedEmail(
   ).catch(() => {});
 }
 
+async function triggerGitHubWorker(env: WorkerEnv, jobId: string): Promise<void> {
+  if (!env.GITHUB_DISPATCH_TOKEN || !env.GITHUB_REPO) return;
+
+  try {
+    const res = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/dispatches`, {
+      method: "POST",
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${env.GITHUB_DISPATCH_TOKEN}`,
+        "User-Agent": "santa-workshop-worker",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        event_type: "santa-video-queued",
+        client_payload: { job_id: jobId },
+      }),
+    });
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      console.error(
+        JSON.stringify({
+          event: "github_dispatch_failed",
+          status: res.status,
+          body: body.slice(0, 200),
+          jobId,
+        }),
+      );
+    }
+  } catch (err) {
+    console.error(
+      JSON.stringify({ event: "github_dispatch_error", error: String(err), jobId }),
+    );
+  }
+}
+
 function buildSantaSystemPrompt(durationMode: DurationMode): string {
   const lineCount = durationMode === "15s" ? 2 : 4;
   const timingHint =
@@ -340,13 +377,16 @@ async function handleCreateVideo(
 
   const origin = new URL(request.url).origin;
   ctx.waitUntil(
-    sendQueuedEmail(env, {
-      to: auth.user.email,
-      childName,
-      jobId: row.id,
-      durationMode,
-      origin,
-    }),
+    Promise.all([
+      sendQueuedEmail(env, {
+        to: auth.user.email,
+        childName,
+        jobId: row.id,
+        durationMode,
+        origin,
+      }),
+      triggerGitHubWorker(env, row.id),
+    ]),
   );
 
   return json({ job: rowToVideoJob(row, env) }, 202);
