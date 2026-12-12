@@ -63,6 +63,24 @@ function hasUserMessages(messages: ChatMessageItem[]): boolean {
   return messages.some((m) => m.role === "user");
 }
 
+function readLegacyV1Draft(): { messages: ChatMessageItem[]; durationMode?: DurationMode } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem("santa-chat-draft-v1");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      state?: { messages?: ChatMessageItem[]; durationMode?: DurationMode };
+    };
+    const msgs = parsed?.state?.messages;
+    if (Array.isArray(msgs) && hasUserMessages(msgs)) {
+      return { messages: msgs, durationMode: parsed.state?.durationMode };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
 function extractLatestChildName(messages: ChatMessageItem[]): string | undefined {
   for (let i = messages.length - 1; i >= 0; i--) {
     const childName = messages[i].script?.childName || messages[i].job?.childName;
@@ -197,8 +215,11 @@ export const useChatStore = create<ChatState>()(
             }));
           }
         } catch (err) {
-          // Don't interrupt the user's chat flow if persistence fails transiently
           console.error("Failed to save conversation:", err);
+          set({
+            conversationsError:
+              err instanceof Error ? err.message : "Failed to save conversation",
+          });
         }
       };
 
@@ -259,6 +280,23 @@ export const useChatStore = create<ChatState>()(
           }
 
           await get().loadConversations();
+
+          // Migrate legacy single-chat localStorage draft (santa-chat-draft-v1) if present
+          // and current chat is still empty, then clear the old key so it only runs once.
+          if (!switchedAccount && !hasUserMessages(get().messages)) {
+            const legacy = readLegacyV1Draft();
+            if (legacy) {
+              set({
+                messages: legacy.messages,
+                ...(legacy.durationMode ? { durationMode: legacy.durationMode } : {}),
+              });
+              try {
+                window.localStorage.removeItem("santa-chat-draft-v1");
+              } catch {
+                // ignore
+              }
+            }
+          }
 
           // If the same user has an unsaved local chat (e.g., from before this feature shipped),
           // sync it up to Supabase so it appears in their sidebar immediately.
@@ -473,9 +511,16 @@ export const useChatStore = create<ChatState>()(
           if (state.isDrafting || state.activeJobId) return;
 
           const idx = state.messages.findIndex((m) => m.id === messageId);
-          if (idx === -1 || idx === state.messages.length - 1) return;
+          if (idx === -1) return;
 
-          const nextMessages = state.messages.slice(0, idx + 1);
+          const target = state.messages[idx];
+          // For user messages, rewind to right before that prompt (undoing that turn & after).
+          // For assistant messages, keep that reply and discard everything after it.
+          const cutIndex = target.role === "user" ? idx : idx + 1;
+          if (cutIndex >= state.messages.length) return;
+
+          const sliced = state.messages.slice(0, cutIndex);
+          const nextMessages = sliced.length > 0 ? sliced : [createFreshWelcome()];
           const alreadySaved = state.conversations.some(
             (c) => c.id === state.activeConversationId,
           );

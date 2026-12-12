@@ -250,7 +250,7 @@ function SidebarContent({ onItemSelect }: { onItemSelect?: () => void }) {
                 return (
                   <li key={conv.id} className="group relative">
                     <div
-                      className={`rounded-xl border px-3 py-2.5 transition ${
+                      className={`flex items-center gap-1.5 rounded-xl border px-3 py-2.5 transition ${
                         isActive
                           ? "border-red-500/40 bg-red-50/80 shadow-xs dark:border-amber-400/40 dark:bg-white/[0.09]"
                           : "border-transparent bg-transparent hover:border-slate-200 hover:bg-white/80 dark:hover:border-white/10 dark:hover:bg-white/[0.04]"
@@ -263,7 +263,7 @@ function SidebarContent({ onItemSelect }: { onItemSelect?: () => void }) {
                           setConfirmDeleteId(null);
                           void selectConversation(conv.id).then(() => onItemSelect?.());
                         }}
-                        className="flex w-full min-w-0 items-start gap-2.5 text-left disabled:cursor-not-allowed disabled:opacity-60"
+                        className="flex min-w-0 flex-1 items-start gap-2.5 text-left disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {isLoadingItem ? (
                           <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-amber-500 dark:text-amber-400" />
@@ -280,112 +280,104 @@ function SidebarContent({ onItemSelect }: { onItemSelect?: () => void }) {
                           <p className="truncate text-xs font-medium text-slate-900 dark:text-slate-100">
                             {conv.title}
                           </p>
-                          {conv.preview && (
-                            <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                              {conv.preview}
-                            </p>
-                          )}
+                          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className="truncate">{formatShortDate(conv.updatedAt)}</span>
+                            {conv.metadata?.durationMode && (
+                              <>
+                                <span>·</span>
+                                <span>{conv.metadata.durationMode}</span>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </button>
 
-                      {/* Bottom metadata + 3 action icon buttons */}
-                      <div className="mt-1.5 flex items-center justify-between gap-2 pl-6">
-                        <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-slate-400 dark:text-slate-500">
-                          <span className="truncate">{formatShortDate(conv.updatedAt)}</span>
-                          {conv.metadata?.durationMode && (
-                            <>
-                              <span>·</span>
-                              <span>{conv.metadata.durationMode}</span>
-                            </>
-                          )}
+                      {/* 3 inline icon buttons: Copy content, Copy chat ID (#), Delete */}
+                      {isConfirmingDelete ? (
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmDeleteId(null);
+                              void deleteConversationById(conv.id);
+                            }}
+                            title="Confirm delete"
+                            aria-label="Confirm delete conversation"
+                            className="rounded-md bg-red-600 p-1 text-white transition hover:bg-red-500"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            title="Cancel"
+                            aria-label="Cancel delete"
+                            className="rounded-md p-1 text-slate-500 transition hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-white/10"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
                         </div>
-
-                        {isConfirmingDelete ? (
-                          <div className="flex shrink-0 items-center gap-0.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setConfirmDeleteId(null);
-                                void deleteConversationById(conv.id);
-                              }}
-                              title="Confirm delete"
-                              aria-label="Confirm delete conversation"
-                              className="rounded-md bg-red-600 p-1 text-white transition hover:bg-red-500"
-                            >
-                              <Check className="h-3 w-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(null)}
-                              title="Cancel"
-                              aria-label="Cancel delete"
-                              className="rounded-md p-1 text-slate-500 transition hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-white/10"
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
-                          </div>
-                        ) : (
-                          <div
-                            className={`flex shrink-0 items-center gap-0.5 transition ${
-                              isActive || isCopiedId || isCopiedContent || isCopyingContent
-                                ? "opacity-100"
-                                : "opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                      ) : (
+                        <div
+                          className={`flex shrink-0 items-center gap-0.5 transition ${
+                            isCopiedId || isCopiedContent || isCopyingContent
+                              ? "opacity-100"
+                              : "opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            disabled={isCopyingContent}
+                            onClick={() => void handleCopyChatContent(conv.id, conv.title)}
+                            title={
+                              isCopiedContent ? "Copied chat content!" : "Copy chat content"
+                            }
+                            aria-label={`Copy chat content for ${conv.title}`}
+                            className={`rounded-md p-1 transition disabled:opacity-50 ${
+                              isCopiedContent
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-slate-400 hover:bg-slate-200/80 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-white/10 dark:hover:text-slate-200"
                             }`}
                           >
-                            <button
-                              type="button"
-                              onClick={() => void handleCopyChatId(conv.id)}
-                              title={isCopiedId ? "Copied chat ID!" : "Copy chat ID"}
-                              aria-label={`Copy chat ID for ${conv.title}`}
-                              className={`rounded-md p-1 transition ${
-                                isCopiedId
-                                  ? "text-emerald-600 dark:text-emerald-400"
-                                  : "text-slate-400 hover:bg-slate-200/80 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-white/10 dark:hover:text-slate-200"
-                              }`}
-                            >
-                              {isCopiedId ? (
-                                <Check className="h-3 w-3" />
-                              ) : (
-                                <Hash className="h-3 w-3" />
-                              )}
-                            </button>
+                            {isCopyingContent ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : isCopiedContent ? (
+                              <Check className="h-3.5 w-3.5" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                          </button>
 
-                            <button
-                              type="button"
-                              disabled={isCopyingContent}
-                              onClick={() => void handleCopyChatContent(conv.id, conv.title)}
-                              title={
-                                isCopiedContent ? "Copied chat content!" : "Copy chat content"
-                              }
-                              aria-label={`Copy chat content for ${conv.title}`}
-                              className={`rounded-md p-1 transition disabled:opacity-50 ${
-                                isCopiedContent
-                                  ? "text-emerald-600 dark:text-emerald-400"
-                                  : "text-slate-400 hover:bg-slate-200/80 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-white/10 dark:hover:text-slate-200"
-                              }`}
-                            >
-                              {isCopyingContent ? (
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                              ) : isCopiedContent ? (
-                                <Check className="h-3 w-3" />
-                              ) : (
-                                <Copy className="h-3 w-3" />
-                              )}
-                            </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyChatId(conv.id)}
+                            title={isCopiedId ? "Copied chat ID!" : "Copy chat ID"}
+                            aria-label={`Copy chat ID for ${conv.title}`}
+                            className={`rounded-md p-1 transition ${
+                              isCopiedId
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-slate-400 hover:bg-slate-200/80 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                            }`}
+                          >
+                            {isCopiedId ? (
+                              <Check className="h-3.5 w-3.5" />
+                            ) : (
+                              <Hash className="h-3.5 w-3.5" />
+                            )}
+                          </button>
 
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => setConfirmDeleteId(conv.id)}
-                              title="Delete conversation"
-                              aria-label={`Delete ${conv.title}`}
-                              className="rounded-md p-1 text-slate-400 transition hover:bg-red-500/10 hover:text-red-600 disabled:pointer-events-none disabled:opacity-40 dark:text-slate-500 dark:hover:text-red-400"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setConfirmDeleteId(conv.id)}
+                            title="Delete conversation"
+                            aria-label={`Delete ${conv.title}`}
+                            className="rounded-md p-1 text-slate-400 transition hover:bg-red-500/10 hover:text-red-600 disabled:pointer-events-none disabled:opacity-40 dark:text-slate-500 dark:hover:text-red-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </li>
                 );
