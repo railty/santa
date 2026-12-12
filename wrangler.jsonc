@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "santa-workshop",
+  "main": "cloudflare/src/index.ts",
+  "compatibility_date": "2026-12-12",
+
+  // Serve Vite React SPA static assets + route /api/* to the Worker first
+  "assets": {
+    "directory": "./web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+
+  // Native R2 binding for streaming finished MP4s with Range support
+  "r2_buckets": [
+    {
+      "binding": "SANTA_BUCKET",
+      "bucket_name": "santa"
+    }
+  ],
+
+  // Production observability (logs + traces)
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  },
+
+  // Non-secret runtime defaults (override secrets via `wrangler secret put`)
+  "vars": {
+    "SUPABASE_URL": "https://eourbalwyptvdzyeuscc.supabase.co",
+    "JOB_TARGET_PROVIDER": "any",
+    "OPENAI_BASE_URL": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "OPENAI_MODEL": "gemini-2.5-flash",
+    "DOGGY_EMAIL_BASE_URL": "https://mail.doggy.email/api/mail/programmatic"
+  }
+}
