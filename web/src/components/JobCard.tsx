@@ -1,5 +1,6 @@
-import { AlertCircle, Download, Film, Loader2 } from "lucide-react";
+import { AlertCircle, Check, Copy, Download, ExternalLink, Film, Loader2, Mail } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useAuthStore } from "../store/useAuthStore";
 import type { VideoJob } from "../types";
 
 interface JobCardProps {
@@ -8,6 +9,21 @@ interface JobCardProps {
 
 export function JobCard({ job }: JobCardProps) {
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const userEmail = useAuthStore((s) => s.email);
+
+  const watchPath = `/video/${job.id}`;
+  const watchUrl = typeof window !== "undefined" ? `${window.location.origin}${watchPath}` : watchPath;
+
+  const handleCopyWatchLink = async () => {
+    try {
+      await navigator.clipboard.writeText(watchUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     if (job.status === "completed" || job.status === "failed") return;
@@ -87,6 +103,35 @@ export function JobCard({ job }: JobCardProps) {
         <span>Backend: {job.provider}</span>
         <span>{job.progress}%</span>
       </div>
+
+      {userEmail && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+          <div className="flex items-center gap-2">
+            <Mail className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+            <span>
+              We&apos;ll email <strong className="font-semibold">{userEmail}</strong> when it&apos;s
+              ready — feel free to close this tab.
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <a
+              href={watchPath}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-300 hover:text-amber-200"
+            >
+              <ExternalLink className="h-3 w-3" />
+              Watch link
+            </a>
+            <button
+              type="button"
+              onClick={() => void handleCopyWatchLink()}
+              className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-white/15"
+            >
+              {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+              {copied ? "Copied" : "Copy"}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

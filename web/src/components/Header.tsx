@@ -1,5 +1,8 @@
-import { RotateCcw, Sparkles } from "lucide-react";
+import { Film, LogIn, LogOut, RotateCcw, Sparkles, UserCheck } from "lucide-react";
+import { useState } from "react";
+import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
+import { MyVideosModal } from "./MyVideosModal";
 
 export function Header() {
   const durationMode = useChatStore((s) => s.durationMode);
@@ -7,6 +10,14 @@ export function Header() {
   const serverConfig = useChatStore((s) => s.serverConfig);
   const resetChat = useChatStore((s) => s.resetChat);
   const activeJobId = useChatStore((s) => s.activeJobId);
+
+  const authEnabled = useAuthStore((s) => s.enabled);
+  const authInitialized = useAuthStore((s) => s.initialized);
+  const isAnonymous = useAuthStore((s) => s.isAnonymous);
+  const email = useAuthStore((s) => s.email);
+  const openUpgradeModal = useAuthStore((s) => s.openUpgradeModal);
+  const signOut = useAuthStore((s) => s.signOut);
+  const [videosOpen, setVideosOpen] = useState(false);
 
   return (
     <header className="sticky top-0 z-10 border-b border-white/10 bg-slate-950/80 backdrop-blur-md">
@@ -71,8 +82,49 @@ export function Header() {
           >
             <RotateCcw className="h-4 w-4" />
           </button>
+
+          {authEnabled && authInitialized && (
+            isAnonymous ? (
+              <button
+                type="button"
+                onClick={() => openUpgradeModal(null)}
+                title="Sign in with email or Google"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-white/10 hover:text-white"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Sign in</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setVideosOpen(true)}
+                  title="View my Santa videos"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-white/10 hover:text-white"
+                >
+                  <Film className="h-3.5 w-3.5 text-amber-400" />
+                  <span className="hidden sm:inline">My Videos</span>
+                </button>
+                <div className="flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/10 py-1 pl-2.5 pr-1 text-xs text-emerald-200">
+                  <UserCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <span className="hidden max-w-[140px] truncate sm:inline" title={email ?? undefined}>
+                    {email}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void signOut()}
+                    title="Sign out"
+                    className="rounded-full p-1 text-emerald-200/80 transition hover:bg-white/10 hover:text-white"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </>
+            )
+          )}
         </div>
       </div>
+      <MyVideosModal open={videosOpen} onClose={() => setVideosOpen(false)} />
     </header>
   );
 }

@@ -43,4 +43,8 @@ export interface ServerConfig {
     outroEnabled: boolean;
     bgmEnabled: boolean;
   };
+  queue?: {
+    mode: "supabase" | "memory";
+    emailEnabled: boolean;
+  };
 }

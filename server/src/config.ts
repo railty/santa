@@ -49,10 +49,66 @@ const inferredLlmModel =
   process.env.LLM_MODEL?.trim() ||
   (inferredLlmProvider === "openai" ? openaiModel || "gpt-4o-mini" : "gemini-2.5-flash");
 
+const supabaseUrl = process.env.SUPABASE_URL?.trim() || process.env.VITE_SUPABASE_URL?.trim() || "";
+const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";
+
+const r2AccountId = process.env.R2_ACCOUNT_ID?.trim() || "";
+const r2AccessKeyId = process.env.R2_ACCESS_KEY_ID?.trim() || "";
+const r2SecretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim() || "";
+const r2Bucket = process.env.R2_BUCKET?.trim() || "";
+const r2PublicBaseUrl = (process.env.R2_PUBLIC_BASE_URL?.trim() || "").replace(/\/+$/, "");
+
+const doggyUsername = process.env.DOGGY_EMAIL_USERNAME?.trim() || "";
+const doggyApiKey = process.env.DOGGY_EMAIL_API_KEY?.trim() || "";
+const doggyBaseUrl = (
+  process.env.DOGGY_EMAIL_BASE_URL?.trim() || "https://mail.doggy.email/api/mail/programmatic"
+).replace(/\/+$/, "");
+
+const appBaseUrl = (process.env.APP_BASE_URL?.trim() || "http://localhost:5173").replace(/\/+$/, "");
+const supabaseQueueEnabled = Boolean(supabaseUrl && supabaseServiceRoleKey);
+
 export const config = {
   port: Number(process.env.PORT || 3001),
+  appBaseUrl,
   repoRoot: REPO_ROOT,
   mediaOutDir: path.join(REPO_ROOT, "media", "web_outputs"),
+
+  supabase: {
+    url: supabaseUrl,
+    serviceRoleKey: supabaseServiceRoleKey,
+    enabled: supabaseQueueEnabled,
+  },
+
+  queue: {
+    mode: (supabaseQueueEnabled ? "supabase" : "memory") as "supabase" | "memory",
+    /** Default target provider saved on queued jobs ('any' | 'comfyui' | 'replicate') */
+    targetProvider: (process.env.JOB_TARGET_PROVIDER?.trim().toLowerCase() || "any") as
+      | "any"
+      | "comfyui"
+      | "replicate",
+    /**
+     * When true, the Express server also runs an in-process worker loop.
+     * Set RUN_INLINE_WORKER=false on a hosted server when using a separate local GPU worker (Option B).
+     */
+    runInlineWorker: parseBool(process.env.RUN_INLINE_WORKER, !supabaseQueueEnabled),
+    pollIntervalMs: Number(process.env.WORKER_POLL_INTERVAL_MS || 5000),
+  },
+
+  r2: {
+    enabled: Boolean(r2AccountId && r2AccessKeyId && r2SecretAccessKey && r2Bucket),
+    accountId: r2AccountId,
+    accessKeyId: r2AccessKeyId,
+    secretAccessKey: r2SecretAccessKey,
+    bucket: r2Bucket,
+    publicBaseUrl: r2PublicBaseUrl,
+  },
+
+  email: {
+    enabled: Boolean(doggyUsername && doggyApiKey),
+    username: doggyUsername,
+    apiKey: doggyApiKey,
+    baseUrl: doggyBaseUrl,
+  },
 
   llm: {
     provider: inferredLlmProvider,

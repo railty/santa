@@ -5,9 +5,19 @@ import path from "node:path";
 import { z } from "zod";
 import { config } from "./config.js";
 import { jobStore, type VideoJob } from "./jobs/jobStore.js";
+import {
+  enqueueSupabaseJob,
+  getSupabaseJob,
+  listUserSupabaseJobs,
+  rowToVideoJob,
+  updateSupabaseJob,
+} from "./jobs/supabaseQueue.js";
 import { generateSantaScriptChat } from "./llm/santaScript.js";
 import { masterVideo } from "./postprocess/ffmpeg.js";
 import { getVideoProvider } from "./providers/index.js";
+import { sendVideoQueuedEmail } from "./services/email.js";
+import { verifyAuthenticatedUser } from "./services/supabase.js";
+import { startSupabaseWorkerLoop } from "./worker/processJob.js";
 
 const app = express();
 
@@ -45,6 +55,10 @@ app.get("/api/config", (_req, res) => {
     postprocess: {
       outroEnabled: config.postprocess.enableOutro && fs.existsSync(config.postprocess.outroClipPath),
       bgmEnabled: config.postprocess.enableBgm && fs.existsSync(config.postprocess.bgmFilePath),
+    },
+    queue: {
+      mode: config.queue.mode,
+      emailEnabled: config.email.enabled,
     },
   });
 });
@@ -152,13 +166,54 @@ async function runVideoJob(
   }
 }
 
-app.post("/api/videos", (req, res) => {
+app.post("/api/videos", async (req, res) => {
   const parsed = GenerateVideoSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid video request", details: parsed.error.flatten() });
     return;
   }
 
+  // Persistent Supabase Queue mode: require verified email/Google user, enqueue job, send "in queue" email
+  if (config.queue.mode === "supabase") {
+    const auth = await verifyAuthenticatedUser(req.headers.authorization);
+    if (!auth.ok) {
+      res.status(auth.status).json({ error: auth.error });
+      return;
+    }
+
+    try {
+      const row = await enqueueSupabaseJob({
+        userId: auth.user.id,
+        notifyEmail: auth.user.email,
+        childName: parsed.data.childName,
+        lines: parsed.data.lines,
+        durationMode: parsed.data.durationMode,
+      });
+
+      // Fire-and-forget "in queue" email from the server so the response returns immediately
+      void sendVideoQueuedEmail({
+        to: auth.user.email,
+        childName: parsed.data.childName,
+        jobId: row.id,
+        durationMode: parsed.data.durationMode,
+      }).then((mail) =>
+        updateSupabaseJob(row.id, {
+          queued_email_status: mail.sent ? "sent" : mail.skipped ? "pending" : "failed",
+          queued_email_sent_at: mail.sent ? new Date().toISOString() : null,
+        }),
+      );
+
+      const job = await rowToVideoJob(row);
+      res.status(202).json({ job });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to enqueue video job";
+      console.error("[/api/videos] enqueue error:", err);
+      res.status(500).json({ error: message });
+    }
+    return;
+  }
+
+  // Fallback in-memory mode (when SUPABASE_SERVICE_ROLE_KEY is not configured)
   const provider = getVideoProvider();
   const job = jobStore.create({
     childName: parsed.data.childName,
@@ -172,7 +227,45 @@ app.post("/api/videos", (req, res) => {
   res.status(202).json({ job });
 });
 
-app.get("/api/jobs/:id", (req, res) => {
+app.get("/api/my-jobs", async (req, res) => {
+  if (config.queue.mode !== "supabase") {
+    res.json({ jobs: jobStore.list() });
+    return;
+  }
+
+  const auth = await verifyAuthenticatedUser(req.headers.authorization);
+  if (!auth.ok) {
+    res.status(auth.status).json({ error: auth.error });
+    return;
+  }
+
+  try {
+    const rows = await listUserSupabaseJobs(auth.user.id);
+    const jobs = await Promise.all(rows.map(rowToVideoJob));
+    res.json({ jobs });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to fetch jobs";
+    res.status(500).json({ error: message });
+  }
+});
+
+app.get("/api/jobs/:id", async (req, res) => {
+  if (config.queue.mode === "supabase") {
+    try {
+      const row = await getSupabaseJob(req.params.id);
+      if (!row) {
+        res.status(404).json({ error: "Job not found" });
+        return;
+      }
+      const job = await rowToVideoJob(row);
+      res.json({ job });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to load job";
+      res.status(500).json({ error: message });
+    }
+    return;
+  }
+
   const job = jobStore.get(req.params.id);
   if (!job) {
     res.status(404).json({ error: "Job not found" });
@@ -181,7 +274,57 @@ app.get("/api/jobs/:id", (req, res) => {
   res.json({ job });
 });
 
-app.get("/api/jobs/:id/events", (req, res) => {
+app.get("/api/jobs/:id/events", async (req, res) => {
+  if (config.queue.mode === "supabase") {
+    const initialRow = await getSupabaseJob(req.params.id).catch(() => null);
+    if (!initialRow) {
+      res.status(404).json({ error: "Job not found" });
+      return;
+    }
+
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders?.();
+
+    let closed = false;
+    let lastUpdatedAt = "";
+
+    const pushRow = async (row: Awaited<ReturnType<typeof getSupabaseJob>>) => {
+      if (closed || !row) return;
+      if (row.updated_at === lastUpdatedAt) return;
+      lastUpdatedAt = row.updated_at;
+      const payload = await rowToVideoJob(row);
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+      if (payload.status === "completed" || payload.status === "failed") {
+        cleanup();
+        res.end();
+      }
+    };
+
+    const pollTimer = setInterval(() => {
+      void getSupabaseJob(req.params.id)
+        .then((row) => pushRow(row))
+        .catch(() => {
+          // retry on next tick
+        });
+    }, 3000);
+
+    const heartbeat = setInterval(() => {
+      if (!closed) res.write(": ping\n\n");
+    }, 15_000);
+
+    const cleanup = () => {
+      closed = true;
+      clearInterval(pollTimer);
+      clearInterval(heartbeat);
+    };
+
+    req.on("close", cleanup);
+    await pushRow(initialRow);
+    return;
+  }
+
   const job = jobStore.get(req.params.id);
   if (!job) {
     res.status(404).json({ error: "Job not found" });
@@ -221,7 +364,14 @@ app.get("/api/jobs/:id/events", (req, res) => {
 app.listen(config.port, () => {
   const provider = getVideoProvider();
   console.log(`Santa Server listening on http://localhost:${config.port}`);
-  console.log(`  LLM:   ${config.llm.provider} / ${config.llm.model}`);
-  console.log(`  Video: ${provider.displayName}`);
-  console.log(`  Media: ${config.mediaOutDir}`);
+  console.log(`  LLM:    ${config.llm.provider} / ${config.llm.model}`);
+  console.log(`  Video:  ${provider.displayName}`);
+  console.log(`  Queue:  ${config.queue.mode} (inline worker: ${config.queue.runInlineWorker})`);
+  console.log(`  R2:     ${config.r2.enabled ? config.r2.bucket : "disabled (local /media)"}`);
+  console.log(`  Email:  ${config.email.enabled ? config.email.username : "disabled"}`);
+  console.log(`  Media:  ${config.mediaOutDir}`);
+
+  if (config.queue.mode === "supabase" && config.queue.runInlineWorker) {
+    startSupabaseWorkerLoop();
+  }
 });

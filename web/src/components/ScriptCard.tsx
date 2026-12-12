@@ -1,5 +1,6 @@
 import { Check, Clapperboard, Pencil, Sparkles } from "lucide-react";
 import { useState } from "react";
+import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
 import type { SantaScriptDraft } from "../types";
 
@@ -13,6 +14,18 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
   const activeJobId = useChatStore((s) => s.activeJobId);
   const updateScriptLines = useChatStore((s) => s.updateScriptLines);
   const generateVideo = useChatStore((s) => s.generateVideo);
+
+  const authEnabled = useAuthStore((s) => s.enabled);
+  const isAnonymous = useAuthStore((s) => s.isAnonymous);
+  const openUpgradeModal = useAuthStore((s) => s.openUpgradeModal);
+
+  const handleGenerateClick = () => {
+    if (authEnabled && isAnonymous) {
+      openUpgradeModal(script);
+      return;
+    }
+    void generateVideo(script);
+  };
 
   const [isEditing, setIsEditing] = useState(false);
   const [draftName, setDraftName] = useState(script.childName);
@@ -112,7 +125,7 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
         <button
           type="button"
           disabled={Boolean(activeJobId) || isEditing}
-          onClick={() => generateVideo(script)}
+          onClick={handleGenerateClick}
           className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-red-900/40 transition hover:from-red-500 hover:to-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Clapperboard className="h-4 w-4" />

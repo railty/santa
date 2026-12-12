@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 import {
   fetchServerConfig,
   sendSantaChat,
@@ -37,7 +38,9 @@ interface ChatState {
   resetChat: () => void;
 }
 
-export const useChatStore = create<ChatState>((set, get) => ({
+export const useChatStore = create<ChatState>()(
+  persist(
+    (set, get) => ({
   messages: [WELCOME_MESSAGE],
   durationMode: "30s",
   isDrafting: false,
@@ -176,4 +179,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
       set({ error: message, activeJobId: null });
     }
   },
-}));
+    }),
+    {
+      name: "santa-chat-draft-v1",
+      partialize: (state) => ({
+        messages: state.messages,
+        durationMode: state.durationMode,
+      }),
+    },
+  ),
+);

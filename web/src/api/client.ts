@@ -1,4 +1,12 @@
+import { supabase } from "../lib/supabase";
 import type { DurationMode, SantaScriptDraft, ServerConfig, VideoJob } from "../types";
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  if (!supabase) return {};
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 
 export async function fetchServerConfig(): Promise<ServerConfig> {
   const res = await fetch("/api/config");
@@ -10,9 +18,10 @@ export async function sendSantaChat(
   messages: Array<{ role: "user" | "assistant"; text: string }>,
   durationMode: DurationMode,
 ): Promise<{ reply: string; script: SantaScriptDraft | null }> {
+  const authHeaders = await getAuthHeaders();
   const res = await fetch("/api/chat", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...authHeaders },
     body: JSON.stringify({ messages, durationMode }),
   });
   const data = await res.json();
@@ -25,9 +34,10 @@ export async function sendSantaChat(
 export async function startVideoGeneration(
   script: SantaScriptDraft,
 ): Promise<VideoJob> {
+  const authHeaders = await getAuthHeaders();
   const res = await fetch("/api/videos", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...authHeaders },
     body: JSON.stringify(script),
   });
   const data = await res.json();
@@ -38,12 +48,23 @@ export async function startVideoGeneration(
 }
 
 export async function fetchJob(jobId: string): Promise<VideoJob> {
-  const res = await fetch(`/api/jobs/${jobId}`);
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch(`/api/jobs/${jobId}`, { headers: authHeaders });
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.error || "Failed to fetch job status");
   }
   return data.job;
+}
+
+export async function fetchMyJobs(): Promise<VideoJob[]> {
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch("/api/my-jobs", { headers: authHeaders });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || "Failed to load your videos");
+  }
+  return data.jobs ?? [];
 }
 
 /**
