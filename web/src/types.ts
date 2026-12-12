@@ -30,6 +30,27 @@ export interface ChatMessageItem {
   createdAt: number;
 }
 
+export interface ConversationMetadata {
+  durationMode?: DurationMode;
+  childName?: string;
+  [key: string]: unknown;
+}
+
+export interface ConversationSummary {
+  id: string;
+  project: string;
+  title: string;
+  preview: string | null;
+  pinned: boolean;
+  metadata: ConversationMetadata;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConversationRecord extends ConversationSummary {
+  messages: ChatMessageItem[];
+}
+
 export interface ServerConfig {
   llm: {
     provider: string;

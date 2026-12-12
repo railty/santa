@@ -6,13 +6,22 @@ import {
   startVideoGeneration,
   subscribeToJob,
 } from "../api/client";
+import {
+  deleteConversation,
+  getConversation,
+  listConversations,
+  renameConversation,
+  upsertConversation,
+} from "../api/conversations";
 import type {
   ChatMessageItem,
+  ConversationSummary,
   DurationMode,
   SantaScriptDraft,
   ServerConfig,
   VideoJob,
 } from "../types";
+import { useVideosStore } from "./useVideosStore";
 
 const WELCOME_MESSAGE: ChatMessageItem = {
   id: "welcome",
@@ -21,7 +30,102 @@ const WELCOME_MESSAGE: ChatMessageItem = {
   createdAt: Date.now(),
 };
 
+function createFreshWelcome(): ChatMessageItem {
+  return { ...WELCOME_MESSAGE, createdAt: Date.now() };
+}
+
+function generateUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  // RFC4122 v4 fallback for older environments
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+function isUuid(value: string | null | undefined): value is string {
+  if (!value) return false;
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value,
+  );
+}
+
+function truncateText(text: string, maxLen: number): string {
+  const singleLine = text.replace(/\s+/g, " ").trim();
+  if (singleLine.length <= maxLen) return singleLine;
+  return `${singleLine.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
+function hasUserMessages(messages: ChatMessageItem[]): boolean {
+  return messages.some((m) => m.role === "user");
+}
+
+function extractLatestChildName(messages: ChatMessageItem[]): string | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const childName = messages[i].script?.childName || messages[i].job?.childName;
+    if (childName && childName.trim()) {
+      return childName.trim();
+    }
+  }
+  return undefined;
+}
+
+function deriveConversationTitle(
+  messages: ChatMessageItem[],
+  customTitle?: string,
+): string {
+  if (customTitle && customTitle.trim()) {
+    return customTitle.trim();
+  }
+
+  const childName = extractLatestChildName(messages);
+  if (childName) {
+    return `Santa for ${childName}`;
+  }
+
+  const firstUser = messages.find((m) => m.role === "user");
+  if (firstUser?.text) {
+    return truncateText(firstUser.text, 56);
+  }
+  return "New Santa Conversation";
+}
+
+function deriveConversationPreview(messages: ChatMessageItem[]): string | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.id === "welcome") continue;
+    if (m.text?.trim()) {
+      return truncateText(m.text, 100);
+    }
+  }
+  return null;
+}
+
+function upsertSummaryInList(
+  list: ConversationSummary[],
+  summary: ConversationSummary,
+): ConversationSummary[] {
+  const filtered = list.filter((c) => c.id !== summary.id);
+  const next = [summary, ...filtered];
+  next.sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+  });
+  return next;
+}
+
 interface ChatState {
+  activeConversationId: string;
+  ownerUserId: string | null;
+  conversations: ConversationSummary[];
+  conversationsLoading: boolean;
+  conversationsLoaded: boolean;
+  conversationsError: string | null;
+  loadingConversationId: string | null;
+
   messages: ChatMessageItem[];
   durationMode: DurationMode;
   isDrafting: boolean;
@@ -30,9 +134,16 @@ interface ChatState {
   error: string | null;
 
   loadConfig: () => Promise<void>;
+  syncForUser: (userId: string | null) => Promise<void>;
+  loadConversations: () => Promise<void>;
+  selectConversation: (id: string) => Promise<void>;
+  deleteConversationById: (id: string) => Promise<void>;
+  renameConversationById: (id: string, title: string) => Promise<void>;
+
   setDurationMode: (mode: DurationMode) => void;
   sendMessage: (text: string) => Promise<void>;
   updateScriptLines: (messageId: string, lines: string[], childName: string) => void;
+  undoToMessage: (messageId: string) => void;
   generateVideo: (script: SantaScriptDraft) => Promise<void>;
   clearError: () => void;
   resetChat: () => void;
@@ -40,149 +151,424 @@ interface ChatState {
 
 export const useChatStore = create<ChatState>()(
   persist(
-    (set, get) => ({
-  messages: [WELCOME_MESSAGE],
-  durationMode: "30s",
-  isDrafting: false,
-  activeJobId: null,
-  serverConfig: null,
-  error: null,
+    (set, get) => {
+      const persistActiveConversation = async (override?: {
+        id?: string;
+        messages?: ChatMessageItem[];
+        durationMode?: DurationMode;
+        allowEmpty?: boolean;
+      }) => {
+        const state = get();
+        const convId = isUuid(override?.id ?? state.activeConversationId)
+          ? (override?.id ?? state.activeConversationId)
+          : generateUuid();
+        const msgs = override?.messages ?? state.messages;
+        const durationMode = override?.durationMode ?? state.durationMode;
 
-  loadConfig: async () => {
-    try {
-      const cfg = await fetchServerConfig();
-      set({ serverConfig: cfg });
-    } catch {
-      // Backend might not be up yet; ignore silently
-    }
-  },
+        if (!override?.allowEmpty && !hasUserMessages(msgs)) return;
 
-  setDurationMode: (mode) => set({ durationMode: mode }),
+        if (convId !== state.activeConversationId) {
+          set({ activeConversationId: convId });
+        }
 
-  clearError: () => set({ error: null }),
+        const existing = state.conversations.find((c) => c.id === convId);
+        const childName = extractLatestChildName(msgs);
+        const customTitle = existing?.metadata?.customTitle === true ? existing.title : undefined;
+        const title = customTitle ?? deriveConversationTitle(msgs);
+        const preview = deriveConversationPreview(msgs);
 
-  resetChat: () =>
-    set({
-      messages: [{ ...WELCOME_MESSAGE, createdAt: Date.now() }],
-      isDrafting: false,
-      activeJobId: null,
-      error: null,
-    }),
+        try {
+          const saved = await upsertConversation({
+            id: convId,
+            title,
+            preview,
+            messages: msgs,
+            metadata: {
+              ...(existing?.metadata ?? {}),
+              durationMode,
+              ...(childName ? { childName } : {}),
+            },
+          });
 
-  sendMessage: async (rawText) => {
-    const text = rawText.trim();
-    if (!text || get().isDrafting) return;
-
-    const userMsg: ChatMessageItem = {
-      id: `user-${Date.now()}`,
-      role: "user",
-      text,
-      createdAt: Date.now(),
-    };
-
-    const nextMessages = [...get().messages, userMsg];
-    set({ messages: nextMessages, isDrafting: true, error: null });
-
-    try {
-      // Build compact conversation history for the LLM (excluding welcome & pure video job cards)
-      const history = nextMessages
-        .filter((m) => m.id !== "welcome" && !m.job)
-        .map((m) => {
-          if (m.role === "assistant" && m.script) {
-            return {
-              role: "assistant" as const,
-              text: `${m.text}\n[Current draft for ${m.script.childName}: ${JSON.stringify(m.script.lines)}]`,
-            };
+          if (saved) {
+            set((s) => ({
+              conversations: upsertSummaryInList(s.conversations, saved),
+              conversationsError: null,
+            }));
           }
-          return { role: m.role, text: m.text };
-        });
-
-      const result = await sendSantaChat(history, get().durationMode);
-
-      const assistantMsg: ChatMessageItem = {
-        id: `asst-${Date.now()}`,
-        role: "assistant",
-        text: result.reply,
-        script: result.script,
-        createdAt: Date.now(),
+        } catch (err) {
+          // Don't interrupt the user's chat flow if persistence fails transiently
+          console.error("Failed to save conversation:", err);
+        }
       };
 
-      set((state) => ({
-        messages: [...state.messages, assistantMsg],
+      return {
+        activeConversationId: generateUuid(),
+        ownerUserId: null,
+        conversations: [],
+        conversationsLoading: false,
+        conversationsLoaded: false,
+        conversationsError: null,
+        loadingConversationId: null,
+
+        messages: [WELCOME_MESSAGE],
+        durationMode: "30s",
         isDrafting: false,
-      }));
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Something went wrong";
-      set({ isDrafting: false, error: message });
-    }
-  },
+        activeJobId: null,
+        serverConfig: null,
+        error: null,
 
-  updateScriptLines: (messageId, lines, childName) => {
-    set((state) => ({
-      messages: state.messages.map((m) =>
-        m.id === messageId && m.script
-          ? { ...m, script: { ...m.script, childName, lines } }
-          : m,
-      ),
-    }));
-  },
+        loadConfig: async () => {
+          try {
+            const cfg = await fetchServerConfig();
+            set({ serverConfig: cfg });
+          } catch {
+            // Backend might not be up yet; ignore silently
+          }
+        },
 
-  generateVideo: async (script) => {
-    if (get().activeJobId) return;
-    set({ error: null });
+        syncForUser: async (userId) => {
+          if (!userId) {
+            set({
+              conversations: [],
+              conversationsLoaded: false,
+              conversationsLoading: false,
+              conversationsError: null,
+            });
+            return;
+          }
 
-    try {
-      const job = await startVideoGeneration({
-        ...script,
-        durationMode: get().durationMode,
-      });
+          const prevOwner = get().ownerUserId;
+          const switchedAccount = Boolean(prevOwner && prevOwner !== userId);
 
-      const jobMsgId = `job-${job.id}`;
-      const jobMsg: ChatMessageItem = {
-        id: jobMsgId,
-        role: "assistant",
-        text: `Filming Santa's personalized ${job.durationMode} video for ${job.childName}...`,
-        job,
-        createdAt: Date.now(),
-      };
+          if (switchedAccount) {
+            // Account changed (e.g. sign-out or signing into a different existing account).
+            // Clear the previous account's active chat so it never bleeds into the new user.
+            set({
+              ownerUserId: userId,
+              activeConversationId: generateUuid(),
+              messages: [createFreshWelcome()],
+              isDrafting: false,
+              activeJobId: null,
+              error: null,
+              conversations: [],
+              conversationsLoaded: false,
+            });
+          } else if (prevOwner !== userId) {
+            set({ ownerUserId: userId });
+          }
 
-      set((state) => ({
-        activeJobId: job.id,
-        messages: [...state.messages, jobMsg],
-      }));
+          await get().loadConversations();
 
-      subscribeToJob(job.id, (updatedJob: VideoJob) => {
-        set((state) => {
-          const isFinished =
-            updatedJob.status === "completed" || updatedJob.status === "failed";
-          return {
-            activeJobId: isFinished && state.activeJobId === job.id ? null : state.activeJobId,
-            messages: state.messages.map((m) =>
-              m.id === jobMsgId
-                ? {
-                    ...m,
-                    text:
-                      updatedJob.status === "completed"
-                        ? `Ho, ho, ho! Santa's video for ${updatedJob.childName} is ready!`
-                        : updatedJob.status === "failed"
-                          ? `Sorry, Santa's camera hit a snag while filming for ${updatedJob.childName}.`
-                          : m.text,
-                    job: updatedJob,
-                  }
-                : m,
+          // If the same user has an unsaved local chat (e.g., from before this feature shipped),
+          // sync it up to Supabase so it appears in their sidebar immediately.
+          const currentState = get();
+          if (
+            !switchedAccount &&
+            hasUserMessages(currentState.messages) &&
+            !currentState.conversations.some((c) => c.id === currentState.activeConversationId)
+          ) {
+            await persistActiveConversation();
+          }
+        },
+
+        loadConversations: async () => {
+          set({ conversationsLoading: true, conversationsError: null });
+          try {
+            const items = await listConversations();
+            set({
+              conversations: items,
+              conversationsLoading: false,
+              conversationsLoaded: true,
+              conversationsError: null,
+            });
+          } catch (err) {
+            set({
+              conversationsLoading: false,
+              conversationsLoaded: true,
+              conversationsError:
+                err instanceof Error ? err.message : "Failed to load chat history",
+            });
+          }
+        },
+
+        selectConversation: async (id) => {
+          const state = get();
+          if (state.activeJobId || state.isDrafting) return;
+          if (id === state.activeConversationId && hasUserMessages(state.messages)) {
+            return;
+          }
+
+          set({ loadingConversationId: id, error: null });
+          try {
+            const record = await getConversation(id);
+            if (!record) {
+              set({ loadingConversationId: null });
+              return;
+            }
+            const loadedMessages =
+              record.messages.length > 0 ? record.messages : [createFreshWelcome()];
+            set({
+              activeConversationId: record.id,
+              messages: loadedMessages,
+              durationMode: record.metadata?.durationMode ?? "30s",
+              loadingConversationId: null,
+              isDrafting: false,
+              activeJobId: null,
+              error: null,
+            });
+          } catch (err) {
+            set({
+              loadingConversationId: null,
+              error: err instanceof Error ? err.message : "Failed to open conversation",
+            });
+          }
+        },
+
+        deleteConversationById: async (id) => {
+          const prevList = get().conversations;
+          const isDeletingActive = get().activeConversationId === id;
+
+          // Optimistic update
+          set((s) => ({
+            conversations: s.conversations.filter((c) => c.id !== id),
+            ...(isDeletingActive
+              ? {
+                  activeConversationId: generateUuid(),
+                  messages: [createFreshWelcome()],
+                  isDrafting: false,
+                  activeJobId: null,
+                  error: null,
+                }
+              : {}),
+          }));
+
+          try {
+            await deleteConversation(id);
+          } catch (err) {
+            // Roll back list on error
+            set({
+              conversations: prevList,
+              conversationsError:
+                err instanceof Error ? err.message : "Failed to delete conversation",
+            });
+          }
+        },
+
+        renameConversationById: async (id, title) => {
+          const trimmed = title.trim();
+          if (!trimmed) return;
+
+          set((s) => ({
+            conversations: s.conversations.map((c) =>
+              c.id === id
+                ? { ...c, title: trimmed, metadata: { ...c.metadata, customTitle: true } }
+                : c,
             ),
+          }));
+
+          try {
+            await renameConversation(id, trimmed);
+          } catch (err) {
+            set({
+              conversationsError:
+                err instanceof Error ? err.message : "Failed to rename conversation",
+            });
+          }
+        },
+
+        setDurationMode: (mode) => {
+          set({ durationMode: mode });
+          if (hasUserMessages(get().messages)) {
+            void persistActiveConversation({ durationMode: mode });
+          }
+        },
+
+        clearError: () => set({ error: null }),
+
+        resetChat: () =>
+          set({
+            activeConversationId: generateUuid(),
+            messages: [createFreshWelcome()],
+            isDrafting: false,
+            activeJobId: null,
+            error: null,
+          }),
+
+        sendMessage: async (rawText) => {
+          const text = rawText.trim();
+          if (!text || get().isDrafting) return;
+
+          const convId = isUuid(get().activeConversationId)
+            ? get().activeConversationId
+            : generateUuid();
+
+          const userMsg: ChatMessageItem = {
+            id: `user-${Date.now()}`,
+            role: "user",
+            text,
+            createdAt: Date.now(),
           };
-        });
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to start video generation";
-      set({ error: message, activeJobId: null });
-    }
-  },
-    }),
+
+          const nextMessages = [...get().messages, userMsg];
+          set({
+            activeConversationId: convId,
+            messages: nextMessages,
+            isDrafting: true,
+            error: null,
+          });
+
+          // Persist immediately so the conversation appears in the sidebar right away
+          void persistActiveConversation({ id: convId, messages: nextMessages });
+
+          try {
+            // Build compact conversation history for the LLM (excluding welcome & pure video job cards)
+            const history = nextMessages
+              .filter((m) => m.id !== "welcome" && !m.job)
+              .map((m) => {
+                if (m.role === "assistant" && m.script) {
+                  return {
+                    role: "assistant" as const,
+                    text: `${m.text}\n[Current draft for ${m.script.childName}: ${JSON.stringify(m.script.lines)}]`,
+                  };
+                }
+                return { role: m.role, text: m.text };
+              });
+
+            const result = await sendSantaChat(history, get().durationMode);
+
+            const assistantMsg: ChatMessageItem = {
+              id: `asst-${Date.now()}`,
+              role: "assistant",
+              text: result.reply,
+              script: result.script,
+              createdAt: Date.now(),
+            };
+
+            const finalMessages = [...get().messages, assistantMsg];
+            set({
+              messages: finalMessages,
+              isDrafting: false,
+            });
+
+            void persistActiveConversation({ id: convId, messages: finalMessages });
+          } catch (err) {
+            const message = err instanceof Error ? err.message : "Something went wrong";
+            set({ isDrafting: false, error: message });
+          }
+        },
+
+        updateScriptLines: (messageId, lines, childName) => {
+          const nextMessages = get().messages.map((m) =>
+            m.id === messageId && m.script
+              ? { ...m, script: { ...m.script, childName, lines } }
+              : m,
+          );
+          set({ messages: nextMessages });
+          void persistActiveConversation({ messages: nextMessages });
+        },
+
+        undoToMessage: (messageId) => {
+          const state = get();
+          if (state.isDrafting || state.activeJobId) return;
+
+          const idx = state.messages.findIndex((m) => m.id === messageId);
+          if (idx === -1 || idx === state.messages.length - 1) return;
+
+          const nextMessages = state.messages.slice(0, idx + 1);
+          const alreadySaved = state.conversations.some(
+            (c) => c.id === state.activeConversationId,
+          );
+
+          set({ messages: nextMessages, error: null });
+
+          if (alreadySaved || hasUserMessages(nextMessages)) {
+            void persistActiveConversation({
+              messages: nextMessages,
+              allowEmpty: alreadySaved,
+            });
+          }
+        },
+
+        generateVideo: async (script) => {
+          if (get().activeJobId) return;
+          set({ error: null });
+
+          const convId = get().activeConversationId;
+
+          try {
+            const job = await startVideoGeneration({
+              ...script,
+              durationMode: get().durationMode,
+            });
+
+            const jobMsgId = `job-${job.id}`;
+            const jobMsg: ChatMessageItem = {
+              id: jobMsgId,
+              role: "assistant",
+              text: `Filming Santa's personalized ${job.durationMode} video for ${job.childName}...`,
+              job,
+              createdAt: Date.now(),
+            };
+
+            useVideosStore.getState().upsertJob(job);
+
+            const messagesWithJob = [...get().messages, jobMsg];
+            set({
+              activeJobId: job.id,
+              messages: messagesWithJob,
+            });
+
+            void persistActiveConversation({ id: convId, messages: messagesWithJob });
+
+            subscribeToJob(job.id, (updatedJob: VideoJob) => {
+              useVideosStore.getState().upsertJob(updatedJob);
+              let finishedMessages: ChatMessageItem[] | null = null;
+
+              set((state) => {
+                const isFinished =
+                  updatedJob.status === "completed" || updatedJob.status === "failed";
+                const updatedMessages = state.messages.map((m) =>
+                  m.id === jobMsgId
+                    ? {
+                        ...m,
+                        text:
+                          updatedJob.status === "completed"
+                            ? `Ho, ho, ho! Santa's video for ${updatedJob.childName} is ready!`
+                            : updatedJob.status === "failed"
+                              ? `Sorry, Santa's camera hit a snag while filming for ${updatedJob.childName}.`
+                              : m.text,
+                        job: updatedJob,
+                      }
+                    : m,
+                );
+                if (isFinished && state.activeConversationId === convId) {
+                  finishedMessages = updatedMessages;
+                }
+                return {
+                  activeJobId:
+                    isFinished && state.activeJobId === job.id ? null : state.activeJobId,
+                  messages: updatedMessages,
+                };
+              });
+
+              if (finishedMessages) {
+                void persistActiveConversation({ id: convId, messages: finishedMessages });
+              }
+            });
+          } catch (err) {
+            const message =
+              err instanceof Error ? err.message : "Failed to start video generation";
+            set({ error: message, activeJobId: null });
+          }
+        },
+      };
+    },
     {
-      name: "santa-chat-draft-v1",
+      name: "santa-chat-draft-v2",
       partialize: (state) => ({
+        activeConversationId: state.activeConversationId,
+        ownerUserId: state.ownerUserId,
         messages: state.messages,
         durationMode: state.durationMode,
       }),

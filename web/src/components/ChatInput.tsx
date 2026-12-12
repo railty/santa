@@ -27,7 +27,7 @@ export function ChatInput() {
   };
 
   return (
-    <div className="sticky bottom-0 border-t border-white/10 bg-slate-950/90 backdrop-blur-md">
+    <div className="shrink-0 border-t border-slate-200 bg-white/90 backdrop-blur-md dark:border-white/10 dark:bg-slate-950/90">
       <div className="mx-auto max-w-3xl px-4 py-3">
         {messagesCount === 1 && (
           <div className="mb-2.5 flex items-center gap-2 overflow-x-auto pb-1">
@@ -35,9 +35,9 @@ export function ChatInput() {
               type="button"
               onClick={() => void sendMessage(EXAMPLE_PROMPT)}
               disabled={isDrafting}
-              className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 transition hover:bg-amber-100 disabled:opacity-50 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-200 dark:hover:bg-amber-500/20"
             >
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-amber-400" />
               <span className="truncate">
                 Try example: &ldquo;Alvin, 5 years old boy, taking care of his little sister...&rdquo;
               </span>
@@ -53,12 +53,12 @@ export function ChatInput() {
             onKeyDown={handleKeyDown}
             disabled={isDrafting}
             placeholder="Tell Santa about the child (name, age, good deeds, hobbies) or ask to tweak the script..."
-            className="min-h-[48px] max-h-36 flex-1 resize-none rounded-2xl border border-white/15 bg-white/[0.06] px-4 py-3 text-sm text-white placeholder-slate-400 focus:border-amber-400/60 focus:outline-none disabled:opacity-50"
+            className="min-h-[48px] max-h-36 flex-1 resize-none rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:border-red-500 focus:bg-white focus:outline-none disabled:opacity-50 dark:border-white/15 dark:bg-white/[0.06] dark:text-white dark:placeholder-slate-400 dark:focus:border-amber-400/60 dark:focus:bg-white/[0.08]"
           />
           <button
             type="submit"
             disabled={!text.trim() || isDrafting}
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-600 text-white shadow-lg shadow-red-900/40 transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-600 text-white shadow-lg shadow-red-900/25 transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40"
             aria-label="Send message"
           >
             <Send className="h-5 w-5" />

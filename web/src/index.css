@@ -1,8 +1,17 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   body {
+    background: #f8fafc;
+    color: #0f172a;
+    min-height: 100dvh;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  .dark body {
     background: radial-gradient(circle at top, #172033 0%, #090d16 55%, #05080f 100%);
-    min-height: 100vh;
+    color: #f1f5f9;
   }
 }

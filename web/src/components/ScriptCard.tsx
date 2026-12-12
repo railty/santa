@@ -40,14 +40,14 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
   };
 
   return (
-    <div className="mt-3 rounded-xl border border-amber-400/25 bg-slate-900/90 p-4 shadow-inner">
+    <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-50/50 p-4 shadow-inner dark:border-amber-400/25 dark:bg-slate-900/90">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-amber-400" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+          <Sparkles className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+          <span className="text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
             Santa&apos;s Script for {script.childName}
           </span>
-          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-slate-300">
+          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] text-slate-700 dark:bg-white/10 dark:text-slate-300">
             {durationMode}
           </span>
         </div>
@@ -60,7 +60,7 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
               setDraftLines(script.lines);
               setIsEditing(true);
             }}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-slate-300 transition hover:bg-white/10 hover:text-white"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-slate-600 transition hover:bg-slate-200/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
           >
             <Pencil className="h-3.5 w-3.5" />
             Edit
@@ -80,16 +80,18 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
       {isEditing ? (
         <div className="space-y-2.5">
           <div>
-            <label className="mb-1 block text-[11px] text-slate-400">Child&apos;s Name</label>
+            <label className="mb-1 block text-[11px] text-slate-600 dark:text-slate-400">
+              Child&apos;s Name
+            </label>
             <input
               value={draftName}
               onChange={(e) => setDraftName(e.target.value)}
-              className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white focus:border-amber-400 focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-amber-500 focus:outline-none dark:border-white/15 dark:bg-slate-950 dark:text-white dark:focus:border-amber-400"
             />
           </div>
           {draftLines.map((line, idx) => (
             <div key={idx}>
-              <label className="mb-1 block text-[11px] text-slate-400">
+              <label className="mb-1 block text-[11px] text-slate-600 dark:text-slate-400">
                 Line {idx + 1}
               </label>
               <textarea
@@ -100,16 +102,16 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
                   next[idx] = e.target.value;
                   setDraftLines(next);
                 }}
-                className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white focus:border-amber-400 focus:outline-none"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-amber-500 focus:outline-none dark:border-white/15 dark:bg-slate-950 dark:text-white dark:focus:border-amber-400"
               />
             </div>
           ))}
         </div>
       ) : (
-        <ol className="space-y-2 text-sm leading-relaxed text-slate-200">
+        <ol className="space-y-2 text-sm leading-relaxed text-slate-800 dark:text-slate-200">
           {script.lines.map((line, idx) => (
             <li key={idx} className="flex gap-2.5">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-red-500/20 text-[11px] font-semibold text-red-300">
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-red-500/15 text-[11px] font-semibold text-red-700 dark:bg-red-500/20 dark:text-red-300">
                 {idx + 1}
               </span>
               <span>&ldquo;{line}&rdquo;</span>
@@ -118,15 +120,15 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
         </ol>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
-        <span className="text-xs text-slate-400">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/20 pt-3 dark:border-white/10">
+        <span className="text-xs text-slate-500 dark:text-slate-400">
           Reply in chat to tweak, or film when ready.
         </span>
         <button
           type="button"
           disabled={Boolean(activeJobId) || isEditing}
           onClick={handleGenerateClick}
-          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-red-900/40 transition hover:from-red-500 hover:to-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-red-900/25 transition hover:from-red-500 hover:to-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Clapperboard className="h-4 w-4" />
           {activeJobId ? "Filming in progress..." : `Generate ${durationMode} Santa Video`}

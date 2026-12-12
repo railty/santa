@@ -9,6 +9,7 @@ web/.env
 node_modules/
 server/dist/
 web/dist/
+.wrangler/
 *.tsbuildinfo
 
 # Python cache

@@ -36,19 +36,19 @@ export function JobCard({ job }: JobCardProps) {
 
   if (job.status === "failed") {
     return (
-      <div className="mt-3 rounded-xl border border-red-500/30 bg-red-950/40 p-4 text-sm text-red-200">
-        <div className="flex items-center gap-2 font-semibold text-red-300">
+      <div className="mt-3 rounded-xl border border-red-500/30 bg-red-50 p-4 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-200">
+        <div className="flex items-center gap-2 font-semibold text-red-700 dark:text-red-300">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>Video Generation Failed</span>
         </div>
-        <p className="mt-1.5 text-xs text-red-200/80">{job.error || "Unknown error"}</p>
+        <p className="mt-1.5 text-xs text-red-700/80 dark:text-red-200/80">{job.error || "Unknown error"}</p>
       </div>
     );
   }
 
   if (job.status === "completed" && job.videoUrl) {
     return (
-      <div className="mt-3 overflow-hidden rounded-2xl border border-emerald-400/25 bg-slate-900/90 p-3">
+      <div className="mt-3 overflow-hidden rounded-2xl border border-emerald-500/30 bg-slate-50 p-3 dark:border-emerald-400/25 dark:bg-slate-900/90">
         <div className="mx-auto max-w-[300px] overflow-hidden rounded-xl bg-black shadow-xl">
           <video
             src={job.videoUrl}
@@ -58,8 +58,8 @@ export function JobCard({ job }: JobCardProps) {
           />
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-2 text-xs text-slate-300">
-            <Film className="h-4 w-4 text-emerald-400" />
+          <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+            <Film className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             <span>
               {job.childName} · {job.durationSec ? `${job.durationSec}s` : job.durationMode} ·{" "}
               {job.provider}
@@ -83,31 +83,31 @@ export function JobCard({ job }: JobCardProps) {
   const elapsedLabel = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
 
   return (
-    <div className="mt-3 rounded-xl border border-white/10 bg-slate-900/90 p-4">
+    <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-slate-900/90">
       <div className="flex items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2 font-medium text-amber-300">
+        <div className="flex items-center gap-2 font-medium text-amber-700 dark:text-amber-300">
           <Loader2 className="h-4 w-4 animate-spin" />
           <span>{job.stage}</span>
         </div>
-        <span className="shrink-0 tabular-nums text-slate-400">{elapsedLabel}</span>
+        <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">{elapsedLabel}</span>
       </div>
 
-      <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
+      <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
         <div
           className="h-full rounded-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-400 transition-all duration-500"
           style={{ width: `${Math.max(8, job.progress)}%` }}
         />
       </div>
 
-      <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+      <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
         <span>Backend: {job.provider}</span>
         <span>{job.progress}%</span>
       </div>
 
       {userEmail && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-100">
           <div className="flex items-center gap-2">
-            <Mail className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+            <Mail className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
             <span>
               We&apos;ll email <strong className="font-semibold">{userEmail}</strong> when it&apos;s
               ready — feel free to close this tab.
@@ -116,7 +116,7 @@ export function JobCard({ job }: JobCardProps) {
           <div className="flex items-center gap-2">
             <a
               href={watchPath}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-300 hover:text-amber-200"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
             >
               <ExternalLink className="h-3 w-3" />
               Watch link
@@ -124,9 +124,9 @@ export function JobCard({ job }: JobCardProps) {
             <button
               type="button"
               onClick={() => void handleCopyWatchLink()}
-              className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-white/15"
+              className="inline-flex items-center gap-1 rounded-md bg-amber-200/60 px-2 py-0.5 text-[11px] text-amber-900 hover:bg-amber-200 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
             >
-              {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+              {copied ? <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" /> : <Copy className="h-3 w-3" />}
               {copied ? "Copied" : "Copy"}
             </button>
           </div>
