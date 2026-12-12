@@ -46,6 +46,16 @@ OUTRO_CLIP = BASE_DIR / "assets" / "rudolph_elves_outro_720p.mp4"
 BGM_FILE = BASE_DIR / "media" / "bgm_christmas.wav"
 MEDIA_OUT_DIR = BASE_DIR / "media" / "kids"
 SANTA_VOICE_REF = BASE_DIR / "assets" / "santa_voice_ref.mp3"
+PROMPTS_DIR = BASE_DIR / "prompts"
+
+
+def load_prompt(filename: str, vars_map: dict[str, str] | None = None, single_line: bool = True) -> str:
+    text = (PROMPTS_DIR / filename).read_text(encoding="utf-8")
+    for k, v in (vars_map or {}).items():
+        text = text.replace(f"{{{{{k}}}}}", v)
+    if single_line:
+        return re.sub(r"\s+", " ", text).strip()
+    return text.strip()
 
 REPLICATE_MODELS = {
     "h3-lite": {
@@ -135,26 +145,36 @@ def build_workflow(slug: str, mode: str, lines: list[tuple[str, float]], base_se
     prefix_out = f"video/santa_{slug}_{mode}_loud"
 
     seg_prompts = [
-        (
-            "[Shot 1] Photorealistic live-action Christmas video matching <Picture 1> and <Video 1>. "
-            "Locked steady tripod camera in Santa's cozy warm-lit timber cabin with crackling stone fireplace and glowing Christmas tree behind him. "
-            "Santa Claus from <Picture 1> (lush white beard, gold spectacles, red velvet fur-trimmed suit) looks warmly into the camera with a joyful smile and precise lip-sync. "
-            f"Speaking in a loud, clear, warm, jovial grandfatherly voice matching <Video 1>, he says: \"{lines[0][0]}\" Soft fireplace crackle in the background."
+        load_prompt("minimax-comfy-seg1.md", {"spokenText": lines[0][0]}),
+        load_prompt(
+            "minimax-comfy-seg-cont.md",
+            {
+                "endingAction": "smooth natural gestures and accurate lip-sync",
+                "mrsClausBeat": "",
+                "speechVerb": "smiles proudly and says",
+                "spokenText": lines[1][0],
+                "ambientEnding": "Soft fireplace crackle continues.",
+            },
         ),
-        (
-            "[Shot 1 continued] Seamless uninterrupted continuation of the exact same locked camera shot of Santa Claus from <Picture 1> and <Video 1> "
-            "seated in his cozy fireplace cabin, zero cuts, smooth natural gestures and accurate lip-sync. "
-            f"Speaking in the exact same loud, clear, warm grandfatherly voice, Santa smiles proudly and says: \"{lines[1][0]}\" Soft fireplace crackle continues."
+        load_prompt(
+            "minimax-comfy-seg-cont.md",
+            {
+                "endingAction": "smooth natural gestures and accurate lip-sync",
+                "mrsClausBeat": "",
+                "speechVerb": "leans slightly forward with a beaming smile and says",
+                "spokenText": lines[2][0],
+                "ambientEnding": "Soft fireplace crackle continues.",
+            },
         ),
-        (
-            "[Shot 1 continued] Seamless uninterrupted continuation of the exact same locked camera shot of Santa Claus from <Picture 1> and <Video 1> "
-            "seated in his cozy fireplace cabin, zero cuts, smooth natural gestures and accurate lip-sync. "
-            f"Leaning slightly forward with a beaming smile in the exact same warm grandfatherly voice, Santa says: \"{lines[2][0]}\" Soft fireplace crackle continues."
-        ),
-        (
-            "[Shot 1 continued] Seamless uninterrupted continuation of the exact same locked camera shot of Santa Claus from <Picture 1> and <Video 1> "
-            "seated in his cozy fireplace cabin, zero cuts, warm chuckle and friendly wave at the end with accurate lip-sync. "
-            f"Speaking in the exact same warm grandfatherly voice, Santa finishes: \"{lines[3][0]}\" Soft fireplace crackle and gentle chimes."
+        load_prompt(
+            "minimax-comfy-seg-cont.md",
+            {
+                "endingAction": "warm chuckle and friendly wave at the end with accurate lip-sync",
+                "mrsClausBeat": "",
+                "speechVerb": "finishes",
+                "spokenText": lines[3][0],
+                "ambientEnding": "Soft fireplace crackle and gentle chimes.",
+            },
         ),
     ]
 
@@ -505,31 +525,18 @@ def concat_replicate_clips(clip1: Path, clip2: Path, out_mp4: Path, xfade: float
 def build_replicate_clips(lines: list[tuple[str, float]], duration_mode: str) -> list[tuple[str, int]]:
     if duration_mode == "15s":
         combined = f"{lines[0][0]} {lines[1][0]} {lines[3][0]}"
-        prompt = (
-            "Photorealistic live-action Christmas video matching reference image 1 and reference audio 1. "
-            "Locked steady tripod camera in Santa's cozy warm-lit timber cabin with crackling stone fireplace and glowing Christmas tree behind him. "
-            "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit, holding Nice List scroll) "
-            "looks warmly into the camera with a joyful smile, natural hand gestures, friendly wave at the end, and precise lip-sync. "
-            f"Speaking in the loud, clear, warm, jovial grandfatherly voice from reference audio 1, he says: \"{combined}\" "
-            "Soft fireplace crackle in the background."
+        prompt = load_prompt(
+            "minimax-replicate-15s.md",
+            {"mrsClausBeat": "", "spokenText": combined},
         )
         return [(prompt, 15)]
 
     part1_text = f"{lines[0][0]} {lines[1][0]}"
     part2_text = f"{lines[2][0]} {lines[3][0]}"
-    prompt1 = (
-        "Photorealistic live-action Christmas video matching reference image 1 and reference audio 1. "
-        "Locked steady tripod camera in Santa's cozy warm-lit timber cabin with crackling stone fireplace and glowing Christmas tree behind him. "
-        "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit, holding Nice List scroll) "
-        "looks warmly into the camera with a joyful smile, natural gestures, and precise lip-sync. "
-        f"Speaking in the loud, clear, warm, jovial grandfatherly voice from reference audio 1, he says: \"{part1_text}\" "
-        "Soft fireplace crackle in the background."
-    )
-    prompt2 = (
-        "Seamless uninterrupted continuation of the exact same locked tripod camera shot of Santa Claus from reference image 1 and reference image 2, "
-        "seated in the exact same cozy warm-lit fireplace cabin with zero scene change, smooth natural gestures, warm chuckle, friendly wave at the end, and precise lip-sync. "
-        f"Speaking in the exact same loud, clear, warm, jovial grandfatherly voice from reference audio 1, Santa says: \"{part2_text}\" "
-        "Soft fireplace crackle and gentle chimes in the background."
+    prompt1 = load_prompt("minimax-replicate-30s-part1.md", {"spokenText": part1_text})
+    prompt2 = load_prompt(
+        "minimax-replicate-30s-part2.md",
+        {"mrsClausBeat": "", "spokenText": part2_text},
     )
     return [(prompt1, 15), (prompt2, 15)]
 

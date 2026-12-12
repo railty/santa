@@ -4,6 +4,15 @@
   "main": "cloudflare/src/index.ts",
   "compatibility_date": "2026-12-12",
 
+  // Bundle Markdown prompt templates at build time
+  "rules": [
+    {
+      "type": "Text",
+      "globs": ["**/*.md"],
+      "fallthrough": true
+    }
+  ],
+
   // Serve Vite React SPA static assets + route /api/* to the Worker first
   "assets": {
     "directory": "./web/dist",

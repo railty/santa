@@ -3,6 +3,7 @@ import path from "node:path";
 import Replicate from "replicate";
 import { config, type ReplicateModelKey, type ReplicateResolution } from "../config.js";
 import { concatClips, extractLastFrame, runFfmpeg } from "../postprocess/ffmpeg.js";
+import { loadPrompt } from "../prompts.js";
 import type { VideoGenerationInput, VideoGenerationResult, VideoProvider } from "./types.js";
 
 interface ReplicateModelSpec {
@@ -39,16 +40,13 @@ function buildReplicateClips(
   if (durationMode === "15s") {
     const combined = cleanLines.join(" ");
     const mrsClausBeat = hasMrsClaus
-      ? "Partway through the shot, Mrs. Claus from reference image 2 walks by warmly in the background, steps up briefly beside Santa's armchair, smiles and waves warmly to the camera, then steps softly aside. "
+      ? `${loadPrompt("mrs-claus-replicate-15s.md", {}, { singleLine: true })} `
       : "";
-    const prompt =
-      "Photorealistic live-action Christmas video matching reference image 1 and reference audio 1. " +
-      "Locked steady tripod camera in Santa's cozy warm-lit timber cabin with crackling stone fireplace and glowing Christmas tree behind him. " +
-      "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit, holding Nice List scroll) " +
-      "looks warmly into the camera with a joyful smile, natural hand gestures, friendly wave at the end, and precise lip-sync. " +
-      mrsClausBeat +
-      `Speaking in the loud, clear, warm, jovial grandfatherly voice from reference audio 1, he says: "${combined}" ` +
-      "Soft fireplace crackle in the background.";
+    const prompt = loadPrompt(
+      "minimax-replicate-15s.md",
+      { mrsClausBeat, spokenText: combined },
+      { singleLine: true },
+    );
     return [{ prompt, duration: 15, includeMrsClaus: hasMrsClaus }];
   }
 
@@ -56,24 +54,21 @@ function buildReplicateClips(
   const part1Text = cleanLines.slice(0, splitIdx).join(" ");
   const part2Text = cleanLines.slice(splitIdx).join(" ") || part1Text;
 
-  const prompt1 =
-    "Photorealistic live-action Christmas video matching reference image 1 and reference audio 1. " +
-    "Locked steady tripod camera in Santa's cozy warm-lit timber cabin with crackling stone fireplace and glowing Christmas tree behind him. " +
-    "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit, holding Nice List scroll) " +
-    "looks warmly into the camera with a joyful smile, natural gestures, and precise lip-sync. " +
-    `Speaking in the loud, clear, warm, jovial grandfatherly voice from reference audio 1, he says: "${part1Text}" ` +
-    "Soft fireplace crackle in the background.";
+  const prompt1 = loadPrompt(
+    "minimax-replicate-30s-part1.md",
+    { spokenText: part1Text },
+    { singleLine: true },
+  );
 
   const mrsClausBeat = hasMrsClaus
-    ? "Midway through, Mrs. Claus from reference image 3 walks by in the background, steps up beside Santa's armchair, and waves warmly to the camera with a cheerful smile while Santa keeps speaking. "
+    ? `${loadPrompt("mrs-claus-replicate-30s.md", {}, { singleLine: true })} `
     : "";
 
-  const prompt2 =
-    "Seamless uninterrupted continuation of the exact same locked tripod camera shot of Santa Claus from reference image 1 and reference image 2, " +
-    "seated in the exact same cozy warm-lit fireplace cabin with zero scene change, smooth natural gestures, warm chuckle, friendly wave at the end, and precise lip-sync. " +
-    mrsClausBeat +
-    `Speaking in the exact same loud, clear, warm, jovial grandfatherly voice from reference audio 1, Santa says: "${part2Text}" ` +
-    "Soft fireplace crackle and gentle chimes in the background.";
+  const prompt2 = loadPrompt(
+    "minimax-replicate-30s-part2.md",
+    { mrsClausBeat, spokenText: part2Text },
+    { singleLine: true },
+  );
 
   return [
     { prompt: prompt1, duration: 15, includeMrsClaus: false },

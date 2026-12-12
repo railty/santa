@@ -1,0 +1,1 @@
+Partway through the shot, Mrs. Claus from reference image 2 walks by warmly in the background, steps up briefly beside Santa's armchair, smiles and waves warmly to the camera, then steps softly aside. 

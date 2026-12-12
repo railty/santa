@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { config } from "../config.js";
 import { runFfmpeg } from "../postprocess/ffmpeg.js";
+import { loadPrompt } from "../prompts.js";
 import type { VideoGenerationInput, VideoGenerationResult, VideoProvider } from "./types.js";
 
 function slugify(text: string): string {
@@ -201,19 +202,26 @@ function buildComfyWorkflow(
     const isLast = i === targetSegments.length - 1;
     const mrsClausBeat =
       hasMrsClaus && i === mrsClausSegIdx
-        ? `Midway through, Mrs. Claus from <Picture 2> walks by in the background, steps up beside Santa's armchair, and waves warmly to the camera with a cheerful smile. `
+        ? `${loadPrompt("mrs-claus-comfy.md", {}, { singleLine: true })} `
         : "";
 
     const prompt = isFirst
-      ? `[Shot 1] Photorealistic live-action Christmas video matching <Picture 1> and <Video 1>. ` +
-        `Locked steady tripod camera in Santa's cozy warm-lit timber cabin with crackling stone fireplace and glowing Christmas tree behind him. ` +
-        `Santa Claus from <Picture 1> (lush white beard, gold spectacles, red velvet fur-trimmed suit) looks warmly into the camera with a joyful smile and precise lip-sync. ` +
-        `Speaking in a loud, clear, warm, jovial grandfatherly voice matching <Video 1>, he says: "${seg.text}" Soft fireplace crackle in the background.`
-      : `[Shot 1 continued] Seamless uninterrupted continuation of the exact same locked camera shot of Santa Claus from <Picture 1> and <Video 1> ` +
-        `seated in his cozy fireplace cabin, zero cuts, ${isLast ? "warm chuckle and friendly wave at the end with accurate lip-sync" : "smooth natural gestures and accurate lip-sync"}. ` +
-        mrsClausBeat +
-        `Speaking in the exact same loud, clear, warm grandfatherly voice, Santa ${isLast ? "finishes" : "says"}: "${seg.text}" ` +
-        `${isLast ? "Soft fireplace crackle and gentle chimes." : "Soft fireplace crackle continues."}`;
+      ? loadPrompt("minimax-comfy-seg1.md", { spokenText: seg.text }, { singleLine: true })
+      : loadPrompt(
+          "minimax-comfy-seg-cont.md",
+          {
+            endingAction: isLast
+              ? "warm chuckle and friendly wave at the end with accurate lip-sync"
+              : "smooth natural gestures and accurate lip-sync",
+            mrsClausBeat,
+            speechVerb: isLast ? "finishes" : "says",
+            spokenText: seg.text,
+            ambientEnding: isLast
+              ? "Soft fireplace crackle and gentle chimes."
+              : "Soft fireplace crackle continues.",
+          },
+          { singleLine: true },
+        );
 
     const inputs: Record<string, unknown> = {
       sequence_config: ["2", 0],
