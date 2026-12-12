@@ -1,0 +1,189 @@
+{
+  "1": {
+    "class_type": "AICG3D_H3Loader",
+    "_meta": {
+      "title": "Load MiniMax H3 Models & 4-Step Turbo LoRA"
+    },
+    "inputs": {
+      "fl2va_model": "none",
+      "ref2va_model": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "text_encoder": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "video_vae": "minimax_h3_video_vae_int8_convrot.safetensors",
+      "audio_vae": "minimax_h3_audio_vae_fp32.safetensors",
+      "lora_1": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+      "lora_1_strength": 1.0,
+      "lora_2": "none",
+      "lora_2_strength": 1.0,
+      "lora_3": "none",
+      "lora_3_strength": 1.0,
+      "lora_4": "none",
+      "lora_4_strength": 1.0,
+      "non_h3_policy": "自动回落",
+      "lora_5": "none",
+      "lora_5_strength": 1.0,
+      "lora_6": "none",
+      "lora_6_strength": 1.0,
+      "lora_7": "none",
+      "lora_7_strength": 1.0,
+      "lora_8": "none",
+      "lora_8_strength": 1.0,
+      "lora_9": "none",
+      "lora_9_strength": 1.0,
+      "注意力加速(Sage)": "自动（Sage 优先）"
+    }
+  },
+  "2": {
+    "class_type": "AICG3D_H3SequenceGlobal",
+    "_meta": {
+      "title": "Sequence Global Config (360P 9:16 Draft, 4 Steps, 16GB VRAM)"
+    },
+    "inputs": {
+      "h3_bundle": ["1", 0],
+      "resolution": "360P",
+      "aspect_ratio": "9:16",
+      "fps": 24.0,
+      "handoff_frames": 5,
+      "handoff_mode": "尾帧续写（latent）",
+      "ref_image_size": "match",
+      "sampler_name": "er_sde",
+      "scheduler": "beta",
+      "steps": 4,
+      "denoise": 1.0,
+      "vram_policy": "释放缓存",
+      "sample_preview": "关",
+      "preview_interval": 1,
+      "prompt_optimizer_settings": false,
+      "audio_mode": "生成音频",
+      "vram_tier": "16G",
+      "exposure_lock": "跨段曝光锁定",
+      "keep_full": true,
+      "segment_output_directory": "",
+      "segment_cleanup_policy": "保留分段视频"
+    }
+  },
+  "3": {
+    "class_type": "AICG3D_H3MediaLoader",
+    "_meta": {
+      "title": "Load Santa Portrait & 6s Speaking Reference"
+    },
+    "inputs": {
+      "media_state": "{\"images\":[{\"filename\":\"santa_portrait.png\"}],\"audios\":[],\"videos\":[{\"filename\":\"santa_ref_6s.mp4\"}]}",
+      "视频解码长边": 512
+    }
+  },
+  "4": {
+    "class_type": "AICG3D_H3SequenceSegment",
+    "_meta": {
+      "title": "Segment 1: Greeting (7s)"
+    },
+    "inputs": {
+      "sequence_config": ["2", 0],
+      "media": ["3", 0],
+      "prompt": "[Shot 1] Photorealistic live-action Christmas video matching <Picture 1> and <Video 1>. Locked steady tripod camera in Santa's cozy warm-lit timber cabin with crackling stone fireplace and glowing Christmas tree behind him. Santa Claus from <Picture 1> (lush white beard, gold spectacles, red velvet fur-trimmed suit) looks warmly into the camera with a joyful smile and precise lip-sync. Speaking in a loud, clear, warm, jovial grandfatherly voice matching <Video 1>, he says: \"Ho, ho, ho! Merry Christmas, Alvin! It's Santa Claus calling from the North Pole!\" Soft fireplace crackle in the background.",
+      "seconds": 7.0,
+      "seed": 20261201,
+      "guide_frame_idx": 0
+    }
+  },
+  "5": {
+    "class_type": "AICG3D_H3SequenceSegment",
+    "_meta": {
+      "title": "Segment 2: Nice List & Good Boy (8s)"
+    },
+    "inputs": {
+      "sequence_config": ["2", 0],
+      "previous_segment": ["4", 0],
+      "media": ["3", 0],
+      "prompt": "[Shot 1 continued] Seamless uninterrupted continuation of the exact same locked camera shot of Santa Claus from <Picture 1> and <Video 1> seated in his cozy fireplace cabin, zero cuts, smooth natural gestures and accurate lip-sync. Speaking in the exact same loud, clear, warm grandfatherly voice, Santa smiles proudly and says: \"I just checked my Nice List, and your name is right at the top—you've been such a good boy this year!\" Soft fireplace crackle continues.",
+      "seconds": 8.0,
+      "seed": 20261202,
+      "guide_frame_idx": 0
+    }
+  },
+  "6": {
+    "class_type": "AICG3D_H3SequenceSegment",
+    "_meta": {
+      "title": "Segment 3: Little Sister (8s)"
+    },
+    "inputs": {
+      "sequence_config": ["2", 0],
+      "previous_segment": ["5", 0],
+      "media": ["3", 0],
+      "prompt": "[Shot 1 continued] Seamless uninterrupted continuation of the exact same locked camera shot of Santa Claus from <Picture 1> and <Video 1> seated in his cozy fireplace cabin, zero cuts, smooth natural gestures and accurate lip-sync. Leaning slightly forward with a beaming smile in the exact same warm grandfatherly voice, Santa says: \"My elves told me you take such wonderful care of your little sister. What an amazing big brother!\" Soft fireplace crackle continues.",
+      "seconds": 8.0,
+      "seed": 20261203,
+      "guide_frame_idx": 0
+    }
+  },
+  "7": {
+    "class_type": "AICG3D_H3SequenceSegment",
+    "_meta": {
+      "title": "Segment 4: Chinese & Sign-Off (7s)"
+    },
+    "inputs": {
+      "sequence_config": ["2", 0],
+      "previous_segment": ["6", 0],
+      "media": ["3", 0],
+      "prompt": "[Shot 1 continued] Seamless uninterrupted continuation of the exact same locked camera shot of Santa Claus from <Picture 1> and <Video 1> seated in his cozy fireplace cabin, zero cuts, warm chuckle and friendly wave at the end with accurate lip-sync. Speaking in the exact same warm grandfatherly voice, Santa finishes: \"I heard you speak good Chinese too, and I'm learning it myself! Merry Christmas, Alvin! Ho, ho, ho!\" Soft fireplace crackle and gentle chimes.",
+      "seconds": 7.0,
+      "seed": 20261204,
+      "guide_frame_idx": 0
+    }
+  },
+  "8": {
+    "class_type": "AICG3D_H3SequenceCombine",
+    "_meta": {
+      "title": "Combine All 4 Segments"
+    },
+    "inputs": {
+      "final_segment": ["7", 0],
+      "filename_prefix": "video/santa_alvin_local_360p_raw"
+    }
+  },
+  "9": {
+    "class_type": "GetVideoComponents",
+    "_meta": {
+      "title": "Extract Video Frames and Audio"
+    },
+    "inputs": {
+      "video": ["8", 0]
+    }
+  },
+  "10": {
+    "class_type": "AudioAdjustVolume",
+    "_meta": {
+      "title": "Boost Audio Volume (+8 dB)"
+    },
+    "inputs": {
+      "audio": ["9", 1],
+      "volume": 8
+    }
+  },
+  "11": {
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Mux Video with Louder Audio"
+    },
+    "inputs": {
+      "images": ["9", 0],
+      "fps": 24.0,
+      "audio": ["10", 0],
+      "bit_depth": "auto",
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "h264"
+    }
+  },
+  "12": {
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Save Local 360P Draft MP4"
+    },
+    "inputs": {
+      "video": ["11", 0],
+      "filename_prefix": "video/santa_alvin_local_360p_draft",
+      "format": "auto",
+      "format.codec": "auto"
+    }
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "package": "santa-video-factory-minimax-h3",
+  "comfyui_tested_version": "v0.47.0+",
+  "minimum_gpu": "16 GB VRAM (RTX 4060 Ti / RTX 4090 / L40S / A100 / H100)",
+  "recommended_volume_size_gb": 100,
+  "custom_nodes": [
+    {
+      "name": "aicg3d-h3-suite",
+      "tested_version": "1.1.31",
+      "install_command": "comfy node install aicg3d-h3-suite"
+    }
+  ],
+  "required_models": [
+    {
+      "role": "diffusion_model_ref2va",
+      "comfy_relative_path": "models/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "size_gb": 19.53
+    },
+    {
+      "role": "text_encoder",
+      "comfy_relative_path": "models/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "size_gb": 14.61
+    },
+    {
+      "role": "video_vae",
+      "comfy_relative_path": "models/vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "size_gb": 2.62
+    },
+    {
+      "role": "audio_vae",
+      "comfy_relative_path": "models/vae/minimax_h3_audio_vae_fp32.safetensors",
+      "size_gb": 0.56
+    },
+    {
+      "role": "turbo_4step_lora",
+      "comfy_relative_path": "models/loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+      "size_gb": 1.82
+    }
+  ],
+  "total_model_size_gb": 39.14,
+  "required_comfy_inputs": [
+    "comfy_inputs/santa_portrait.png",
+    "comfy_inputs/santa_ref_6s.mp4"
+  ],
+  "postprocess_assets": [
+    "postprocess_assets/rudolph_elves_outro_720p.mp4",
+    "postprocess_assets/bgm_christmas.wav"
+  ]
+}

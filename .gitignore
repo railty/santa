@@ -1,0 +1,27 @@
+# Environment & secrets (never commit!)
+.env
+.env.local
+.env.*.local
+server/.env
+web/.env
+
+# Dependencies & build outputs
+node_modules/
+server/dist/
+web/dist/
+*.tsbuildinfo
+
+# Python cache
+__pycache__/
+*.py[cod]
+.venv/
+
+# Generated videos, previews & temporary renders (keep reusable BGM)
+media/*
+!media/bgm_christmas.wav
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

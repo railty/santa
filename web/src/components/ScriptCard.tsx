@@ -1,0 +1,124 @@
+import { Check, Clapperboard, Pencil, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { useChatStore } from "../store/useChatStore";
+import type { SantaScriptDraft } from "../types";
+
+interface ScriptCardProps {
+  messageId: string;
+  script: SantaScriptDraft;
+}
+
+export function ScriptCard({ messageId, script }: ScriptCardProps) {
+  const durationMode = useChatStore((s) => s.durationMode);
+  const activeJobId = useChatStore((s) => s.activeJobId);
+  const updateScriptLines = useChatStore((s) => s.updateScriptLines);
+  const generateVideo = useChatStore((s) => s.generateVideo);
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [draftName, setDraftName] = useState(script.childName);
+  const [draftLines, setDraftLines] = useState(script.lines);
+
+  const handleSaveEdit = () => {
+    const cleaned = draftLines.map((l) => l.trim()).filter(Boolean);
+    if (cleaned.length > 0 && draftName.trim()) {
+      updateScriptLines(messageId, cleaned, draftName.trim());
+    }
+    setIsEditing(false);
+  };
+
+  return (
+    <div className="mt-3 rounded-xl border border-amber-400/25 bg-slate-900/90 p-4 shadow-inner">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-amber-400" />
+          <span className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+            Santa&apos;s Script for {script.childName}
+          </span>
+          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-slate-300">
+            {durationMode}
+          </span>
+        </div>
+
+        {!isEditing ? (
+          <button
+            type="button"
+            onClick={() => {
+              setDraftName(script.childName);
+              setDraftLines(script.lines);
+              setIsEditing(true);
+            }}
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-slate-300 transition hover:bg-white/10 hover:text-white"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            Edit
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleSaveEdit}
+            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/90 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-emerald-500"
+          >
+            <Check className="h-3.5 w-3.5" />
+            Save
+          </button>
+        )}
+      </div>
+
+      {isEditing ? (
+        <div className="space-y-2.5">
+          <div>
+            <label className="mb-1 block text-[11px] text-slate-400">Child&apos;s Name</label>
+            <input
+              value={draftName}
+              onChange={(e) => setDraftName(e.target.value)}
+              className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white focus:border-amber-400 focus:outline-none"
+            />
+          </div>
+          {draftLines.map((line, idx) => (
+            <div key={idx}>
+              <label className="mb-1 block text-[11px] text-slate-400">
+                Line {idx + 1}
+              </label>
+              <textarea
+                rows={2}
+                value={line}
+                onChange={(e) => {
+                  const next = [...draftLines];
+                  next[idx] = e.target.value;
+                  setDraftLines(next);
+                }}
+                className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white focus:border-amber-400 focus:outline-none"
+              />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <ol className="space-y-2 text-sm leading-relaxed text-slate-200">
+          {script.lines.map((line, idx) => (
+            <li key={idx} className="flex gap-2.5">
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-red-500/20 text-[11px] font-semibold text-red-300">
+                {idx + 1}
+              </span>
+              <span>&ldquo;{line}&rdquo;</span>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+        <span className="text-xs text-slate-400">
+          Reply in chat to tweak, or film when ready.
+        </span>
+        <button
+          type="button"
+          disabled={Boolean(activeJobId) || isEditing}
+          onClick={() => generateVideo(script)}
+          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-red-900/40 transition hover:from-red-500 hover:to-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Clapperboard className="h-4 w-4" />
+          {activeJobId ? "Filming in progress..." : `Generate ${durationMode} Santa Video`}
+        </button>
+      </div>
+    </div>
+  );
+}
