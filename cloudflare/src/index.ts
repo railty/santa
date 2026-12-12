@@ -240,7 +240,8 @@ async function handleChat(request: Request, env: WorkerEnv): Promise<Response> {
     body: JSON.stringify({
       model,
       temperature: 0.7,
-      max_tokens: 1024,
+      max_tokens: 4096,
+      response_format: { type: "json_object" },
       messages: [
         { role: "system", content: buildSantaSystemPrompt(durationMode) },
         ...body.messages.map((m) => ({ role: m.role, content: m.text })),

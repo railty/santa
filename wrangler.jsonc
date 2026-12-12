@@ -35,7 +35,7 @@
     "SUPABASE_URL": "https://eourbalwyptvdzyeuscc.supabase.co",
     "JOB_TARGET_PROVIDER": "any",
     "OPENAI_BASE_URL": "https://generativelanguage.googleapis.com/v1beta/openai",
-    "OPENAI_MODEL": "gemini-2.5-flash",
+    "OPENAI_MODEL": "gemini-4-hydrogen",
     "DOGGY_EMAIL_BASE_URL": "https://mail.doggy.email/api/mail/programmatic"
   }
 }
