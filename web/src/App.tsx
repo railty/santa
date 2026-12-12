@@ -6,6 +6,7 @@ import { ChatMessage } from "./components/ChatMessage";
 import { Header } from "./components/Header";
 import { MobileBottomNav } from "./components/MobileBottomNav";
 import { NavRail } from "./components/NavRail";
+import { SettingsPage } from "./components/SettingsPage";
 import { Sidebar } from "./components/Sidebar";
 import { VideoDetailPane } from "./components/VideoDetailPane";
 import { VideoWatchPage } from "./components/VideoWatchPage";
@@ -144,8 +145,10 @@ function WorkshopApp() {
 
               <ChatInput />
             </>
-          ) : (
+          ) : activeSection === "videos" ? (
             <VideoDetailPane />
+          ) : (
+            <SettingsPage />
           )}
         </div>
       </div>

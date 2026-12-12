@@ -19,6 +19,15 @@ import { sendVideoQueuedEmail } from "./services/email.js";
 import { verifyAuthenticatedUser } from "./services/supabase.js";
 import { startSupabaseWorkerLoop } from "./worker/processJob.js";
 
+const SERVER_VERSION: string = (() => {
+  try {
+    const raw = fs.readFileSync(new URL("../package.json", import.meta.url), "utf-8");
+    return (JSON.parse(raw) as { version?: string }).version ?? "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+})();
+
 const app = express();
 
 app.use(cors());
@@ -44,6 +53,7 @@ app.get("/api/health", (_req, res) => {
 app.get("/api/config", (_req, res) => {
   const provider = getVideoProvider();
   res.json({
+    version: SERVER_VERSION,
     llm: {
       provider: config.llm.provider,
       model: config.llm.model,

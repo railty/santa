@@ -52,6 +52,7 @@ export interface ConversationRecord extends ConversationSummary {
 }
 
 export interface ServerConfig {
+  version?: string;
   llm: {
     provider: string;
     model: string;

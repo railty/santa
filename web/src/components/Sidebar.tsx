@@ -522,9 +522,14 @@ function SidebarContent({ onItemSelect }: { onItemSelect?: () => void }) {
 }
 
 export function Sidebar() {
+  const activeSection = useUiStore((s) => s.activeSection);
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const mobileDrawerOpen = useUiStore((s) => s.mobileDrawerOpen);
   const setMobileDrawerOpen = useUiStore((s) => s.setMobileDrawerOpen);
+
+  if (activeSection === "settings") {
+    return null;
+  }
 
   return (
     <>

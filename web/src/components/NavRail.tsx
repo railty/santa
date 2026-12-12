@@ -1,4 +1,4 @@
-import { Film, MessageSquare } from "lucide-react";
+import { Film, MessageSquare, Settings } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
 import { useUiStore, type AppSection } from "../store/useUiStore";
 import { useVideosStore } from "../store/useVideosStore";
@@ -22,6 +22,11 @@ export function NavRail() {
   const jobsCount = useVideosStore((s) => s.jobs.length);
 
   const handleSelect = (section: AppSection) => {
+    if (section === "settings") {
+      setActiveSection("settings");
+      return;
+    }
+
     if (activeSection === section) {
       // Clicking the active section when sidebar is collapsed re-opens it
       if (!sidebarOpen) setSidebarOpen(true);
@@ -30,6 +35,8 @@ export function NavRail() {
       if (!sidebarOpen) setSidebarOpen(true);
     }
   };
+
+  const isSettingsActive = activeSection === "settings";
 
   return (
     <nav
@@ -70,6 +77,24 @@ export function NavRail() {
             </button>
           );
         })}
+      </div>
+
+      {/* Bottom utility item: Settings */}
+      <div className="flex flex-col items-center gap-2">
+        <button
+          type="button"
+          onClick={() => handleSelect("settings")}
+          title="Settings"
+          aria-label="Settings"
+          aria-current={isSettingsActive ? "page" : undefined}
+          className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+            isSettingsActive
+              ? "bg-red-600/12 text-red-600 shadow-xs ring-1 ring-red-500/25 dark:bg-red-500/20 dark:text-red-300 dark:ring-red-400/30"
+              : "text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
+          }`}
+        >
+          <Settings className="h-5 w-5" />
+        </button>
       </div>
     </nav>
   );

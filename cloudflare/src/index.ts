@@ -1,3 +1,5 @@
+import serverPkg from "../../server/package.json";
+
 interface WorkerEnv extends Env {
   R2_PUBLIC_BASE_URL?: string;
   GITHUB_DISPATCH_TOKEN?: string;
@@ -508,6 +510,7 @@ export default {
 
     if (pathname === "/api/config" && request.method === "GET") {
       return json({
+        version: serverPkg.version,
         llm: {
           provider: "openai-compat",
           model: env.OPENAI_MODEL || "gemini-2.5-flash",

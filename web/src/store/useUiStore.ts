@@ -1,16 +1,23 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-export type AppSection = "chats" | "videos";
+export type AppSection = "chats" | "videos" | "settings";
 export type ThemeMode = "dark" | "light";
+export type FontSizeMode = "small" | "middle" | "large";
 
 function applyThemeToDocument(theme: ThemeMode) {
   if (typeof document === "undefined") return;
   document.documentElement.classList.toggle("dark", theme === "dark");
 }
 
+function applyFontSizeToDocument(fontSize: FontSizeMode) {
+  if (typeof document === "undefined") return;
+  document.documentElement.dataset.fontSize = fontSize;
+}
+
 interface UiState {
   theme: ThemeMode;
+  fontSize: FontSizeMode;
   activeSection: AppSection;
   sidebarOpen: boolean;
   mobileDrawerOpen: boolean;
@@ -18,6 +25,7 @@ interface UiState {
 
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
+  setFontSize: (fontSize: FontSizeMode) => void;
   setActiveSection: (section: AppSection) => void;
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean) => void;
@@ -29,6 +37,7 @@ export const useUiStore = create<UiState>()(
   persist(
     (set, get) => ({
       theme: "dark",
+      fontSize: "middle",
       activeSection: "chats",
       sidebarOpen: true,
       mobileDrawerOpen: false,
@@ -45,6 +54,11 @@ export const useUiStore = create<UiState>()(
         set({ theme: next });
       },
 
+      setFontSize: (fontSize) => {
+        applyFontSizeToDocument(fontSize);
+        set({ fontSize });
+      },
+
       setActiveSection: (activeSection) => set({ activeSection }),
 
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
@@ -59,10 +73,12 @@ export const useUiStore = create<UiState>()(
       name: "santa-ui-prefs-v1",
       partialize: (state) => ({
         theme: state.theme,
+        fontSize: state.fontSize,
         sidebarOpen: state.sidebarOpen,
       }),
       onRehydrateStorage: () => (state) => {
         applyThemeToDocument(state?.theme ?? "dark");
+        applyFontSizeToDocument(state?.fontSize ?? "middle");
       },
     },
   ),

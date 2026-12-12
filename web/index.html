@@ -1,22 +1,31 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" class="dark" data-font-size="middle">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Santa's Video Workshop</title>
     <script>
       (function () {
+        var theme = "dark";
+        var fontSize = "middle";
         try {
           var raw = localStorage.getItem("santa-ui-prefs-v1");
           if (raw) {
             var parsed = JSON.parse(raw);
-            if (parsed && parsed.state && parsed.state.theme === "light") {
-              document.documentElement.classList.remove("dark");
-              return;
+            if (parsed && parsed.state) {
+              if (parsed.state.theme === "light") theme = "light";
+              if (
+                parsed.state.fontSize === "small" ||
+                parsed.state.fontSize === "middle" ||
+                parsed.state.fontSize === "large"
+              ) {
+                fontSize = parsed.state.fontSize;
+              }
             }
           }
         } catch (e) {}
-        document.documentElement.classList.add("dark");
+        document.documentElement.classList.toggle("dark", theme === "dark");
+        document.documentElement.dataset.fontSize = fontSize;
       })();
     </script>
   </head>

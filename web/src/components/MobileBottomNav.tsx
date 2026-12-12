@@ -1,4 +1,4 @@
-import { Film, MessageSquare } from "lucide-react";
+import { Film, MessageSquare, Settings } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
 import { useUiStore, type AppSection } from "../store/useUiStore";
 import { useVideosStore } from "../store/useVideosStore";
@@ -6,6 +6,7 @@ import { useVideosStore } from "../store/useVideosStore";
 const TABS: Array<{ id: AppSection; label: string; icon: typeof MessageSquare }> = [
   { id: "chats", label: "Chats", icon: MessageSquare },
   { id: "videos", label: "Videos", icon: Film },
+  { id: "settings", label: "Settings", icon: Settings },
 ];
 
 export function MobileBottomNav() {
