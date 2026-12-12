@@ -36,11 +36,11 @@ export function SettingsPage() {
   const setTheme = useUiStore((s) => s.setTheme);
   const fontSize = useUiStore((s) => s.fontSize);
   const setFontSize = useUiStore((s) => s.setFontSize);
+  const defaultDurationMode = useUiStore((s) => s.defaultDurationMode);
+  const setDefaultDurationMode = useUiStore((s) => s.setDefaultDurationMode);
   const openSupportModal = useUiStore((s) => s.openSupportModal);
 
-  const durationMode = useChatStore((s) => s.durationMode);
-  const setDurationMode = useChatStore((s) => s.setDurationMode);
-  const activeJobId = useChatStore((s) => s.activeJobId);
+  const setChatDurationMode = useChatStore((s) => s.setDurationMode);
   const serverConfig = useChatStore((s) => s.serverConfig);
 
   const authEnabled = useAuthStore((s) => s.enabled);
@@ -175,7 +175,7 @@ export function SettingsPage() {
                 Default Video Duration
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Choose the default length for new Santa scripts and videos.
+                Used for initial empty chats. You can start a 15s or 30s video anytime from the sidebar.
               </p>
             </div>
             <div className="inline-flex self-start rounded-xl border border-slate-200 bg-slate-100 p-1 sm:self-auto dark:border-white/10 dark:bg-slate-900/80">
@@ -183,10 +183,12 @@ export function SettingsPage() {
                 <button
                   key={mode}
                   type="button"
-                  disabled={Boolean(activeJobId)}
-                  onClick={() => setDurationMode(mode)}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
-                    durationMode === mode
+                  onClick={() => {
+                    setDefaultDurationMode(mode);
+                    setChatDurationMode(mode);
+                  }}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                    defaultDurationMode === mode
                       ? "bg-red-600 text-white shadow-xs"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
                   }`}

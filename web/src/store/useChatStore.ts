@@ -21,6 +21,7 @@ import type {
   ServerConfig,
   VideoJob,
 } from "../types";
+import { useUiStore } from "./useUiStore";
 import { useVideosStore } from "./useVideosStore";
 
 const WELCOME_MESSAGE: ChatMessageItem = {
@@ -164,7 +165,7 @@ interface ChatState {
   undoToMessage: (messageId: string) => void;
   generateVideo: (script: SantaScriptDraft) => Promise<void>;
   clearError: () => void;
-  resetChat: () => void;
+  resetChat: (mode?: DurationMode) => void;
 }
 
 export const useChatStore = create<ChatState>()(
@@ -233,7 +234,7 @@ export const useChatStore = create<ChatState>()(
         loadingConversationId: null,
 
         messages: [WELCOME_MESSAGE],
-        durationMode: "30s",
+        durationMode: useUiStore.getState().defaultDurationMode,
         isDrafting: false,
         activeJobId: null,
         serverConfig: null,
@@ -269,6 +270,7 @@ export const useChatStore = create<ChatState>()(
               ownerUserId: userId,
               activeConversationId: generateUuid(),
               messages: [createFreshWelcome()],
+              durationMode: useUiStore.getState().defaultDurationMode,
               isDrafting: false,
               activeJobId: null,
               error: null,
@@ -349,7 +351,8 @@ export const useChatStore = create<ChatState>()(
             set({
               activeConversationId: record.id,
               messages: loadedMessages,
-              durationMode: record.metadata?.durationMode ?? "30s",
+              durationMode:
+                record.metadata?.durationMode ?? useUiStore.getState().defaultDurationMode,
               loadingConversationId: null,
               isDrafting: false,
               activeJobId: null,
@@ -374,6 +377,7 @@ export const useChatStore = create<ChatState>()(
               ? {
                   activeConversationId: generateUuid(),
                   messages: [createFreshWelcome()],
+                  durationMode: useUiStore.getState().defaultDurationMode,
                   isDrafting: false,
                   activeJobId: null,
                   error: null,
@@ -416,18 +420,18 @@ export const useChatStore = create<ChatState>()(
         },
 
         setDurationMode: (mode) => {
+          // Only allow changing duration on a fresh chat before any messages are sent
+          if (hasUserMessages(get().messages)) return;
           set({ durationMode: mode });
-          if (hasUserMessages(get().messages)) {
-            void persistActiveConversation({ durationMode: mode });
-          }
         },
 
         clearError: () => set({ error: null }),
 
-        resetChat: () =>
+        resetChat: (mode) =>
           set({
             activeConversationId: generateUuid(),
             messages: [createFreshWelcome()],
+            durationMode: mode ?? useUiStore.getState().defaultDurationMode,
             isDrafting: false,
             activeJobId: null,
             error: null,
@@ -544,7 +548,7 @@ export const useChatStore = create<ChatState>()(
           try {
             const job = await startVideoGeneration({
               ...script,
-              durationMode: get().durationMode,
+              durationMode: script.durationMode ?? get().durationMode,
             });
 
             const jobMsgId = `job-${job.id}`;

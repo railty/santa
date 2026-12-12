@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { DurationMode } from "../types";
 
 export type AppSection = "chats" | "videos" | "settings";
 export type ThemeMode = "dark" | "light";
@@ -18,6 +19,7 @@ function applyFontSizeToDocument(fontSize: FontSizeMode) {
 interface UiState {
   theme: ThemeMode;
   fontSize: FontSizeMode;
+  defaultDurationMode: DurationMode;
   activeSection: AppSection;
   sidebarOpen: boolean;
   mobileDrawerOpen: boolean;
@@ -27,6 +29,7 @@ interface UiState {
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
   setFontSize: (fontSize: FontSizeMode) => void;
+  setDefaultDurationMode: (mode: DurationMode) => void;
   setActiveSection: (section: AppSection) => void;
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean) => void;
@@ -41,6 +44,7 @@ export const useUiStore = create<UiState>()(
     (set, get) => ({
       theme: "dark",
       fontSize: "middle",
+      defaultDurationMode: "15s",
       activeSection: "chats",
       sidebarOpen: true,
       mobileDrawerOpen: false,
@@ -63,6 +67,8 @@ export const useUiStore = create<UiState>()(
         set({ fontSize });
       },
 
+      setDefaultDurationMode: (defaultDurationMode) => set({ defaultDurationMode }),
+
       setActiveSection: (activeSection) => set({ activeSection }),
 
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
@@ -82,6 +88,7 @@ export const useUiStore = create<UiState>()(
       partialize: (state) => ({
         theme: state.theme,
         fontSize: state.fontSize,
+        defaultDurationMode: state.defaultDurationMode,
         sidebarOpen: state.sidebarOpen,
       }),
       onRehydrateStorage: () => (state) => {

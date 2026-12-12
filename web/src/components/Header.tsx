@@ -1,13 +1,11 @@
-import { LogIn, LogOut, Menu, Moon, Sparkles, Sun, UserCheck } from "lucide-react";
+import { Film, LogIn, LogOut, Menu, Moon, Sparkles, Sun, UserCheck } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
 import { useUiStore } from "../store/useUiStore";
 
 export function Header() {
   const durationMode = useChatStore((s) => s.durationMode);
-  const setDurationMode = useChatStore((s) => s.setDurationMode);
   const serverConfig = useChatStore((s) => s.serverConfig);
-  const activeJobId = useChatStore((s) => s.activeJobId);
 
   const authEnabled = useAuthStore((s) => s.enabled);
   const authInitialized = useAuthStore((s) => s.initialized);
@@ -79,24 +77,11 @@ export function Header() {
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <div
-            className="flex items-center rounded-full border border-slate-200 bg-slate-100 p-0.5 text-xs dark:border-white/10 dark:bg-white/5"
-            title="Santa video duration"
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+            title={`This chat is set to ${durationMode} video length`}
           >
-            {(["15s", "30s"] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                disabled={Boolean(activeJobId)}
-                onClick={() => setDurationMode(mode)}
-                className={`rounded-full px-2.5 py-1 font-medium transition sm:px-3 ${
-                  durationMode === mode
-                    ? "bg-red-600 text-white shadow-sm"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                } disabled:opacity-50`}
-              >
-                {mode}
-              </button>
-            ))}
+            <Film className="h-3.5 w-3.5 text-red-600 dark:text-amber-400" />
+            <span>{durationMode}</span>
           </div>
 
           <button

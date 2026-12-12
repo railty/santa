@@ -119,6 +119,7 @@ export const config = {
 
   video: {
     provider: (process.env.VIDEO_PROVIDER?.trim().toLowerCase() || "replicate") as VideoProviderName,
+    enableMrsClausCameo: parseBool(process.env.ENABLE_MRS_CLAUS_CAMEO, true),
     replicate: {
       apiToken: process.env.REPLICATE_API_TOKEN?.trim() || "",
       model: (process.env.REPLICATE_MODEL?.trim() || "h3-lite") as ReplicateModelKey,
@@ -152,6 +153,11 @@ export const config = {
       "deploy/comfy_inputs/santa_portrait.png",
       path.join(comfyRoot, "input", "santa_portrait.png"),
       "refs/theatrical/santa.jpg",
+    ]),
+    mrsClausPortraitPath: resolveRepoPath(process.env.MRS_CLAUS_PORTRAIT_PATH, [
+      "deploy/cast_refs/mrs_claus.jpg",
+      "refs/theatrical/mrs_claus.jpg",
+      path.join(comfyRoot, "input", "mrs_claus.jpg"),
     ]),
     santaVoicePath: resolveRepoPath(process.env.SANTA_VOICE_PATH, [
       "assets/santa_voice_ref.mp3",

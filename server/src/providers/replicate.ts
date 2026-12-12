@@ -32,19 +32,24 @@ const REPLICATE_MODELS: Record<ReplicateModelKey, ReplicateModelSpec> = {
 function buildReplicateClips(
   lines: string[],
   durationMode: "15s" | "30s",
-): Array<{ prompt: string; duration: number }> {
+  hasMrsClaus: boolean,
+): Array<{ prompt: string; duration: number; includeMrsClaus: boolean }> {
   const cleanLines = lines.map((l) => l.trim()).filter(Boolean);
 
   if (durationMode === "15s") {
     const combined = cleanLines.join(" ");
+    const mrsClausBeat = hasMrsClaus
+      ? "Partway through the shot, Mrs. Claus from reference image 2 walks by warmly in the background, steps up briefly beside Santa's armchair, smiles and waves warmly to the camera, then steps softly aside. "
+      : "";
     const prompt =
       "Photorealistic live-action Christmas video matching reference image 1 and reference audio 1. " +
       "Locked steady tripod camera in Santa's cozy warm-lit timber cabin with crackling stone fireplace and glowing Christmas tree behind him. " +
       "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit, holding Nice List scroll) " +
       "looks warmly into the camera with a joyful smile, natural hand gestures, friendly wave at the end, and precise lip-sync. " +
+      mrsClausBeat +
       `Speaking in the loud, clear, warm, jovial grandfatherly voice from reference audio 1, he says: "${combined}" ` +
       "Soft fireplace crackle in the background.";
-    return [{ prompt, duration: 15 }];
+    return [{ prompt, duration: 15, includeMrsClaus: hasMrsClaus }];
   }
 
   const splitIdx = Math.max(1, Math.ceil(cleanLines.length / 2));
@@ -59,23 +64,37 @@ function buildReplicateClips(
     `Speaking in the loud, clear, warm, jovial grandfatherly voice from reference audio 1, he says: "${part1Text}" ` +
     "Soft fireplace crackle in the background.";
 
+  const mrsClausBeat = hasMrsClaus
+    ? "Midway through, Mrs. Claus from reference image 3 walks by in the background, steps up beside Santa's armchair, and waves warmly to the camera with a cheerful smile while Santa keeps speaking. "
+    : "";
+
   const prompt2 =
     "Seamless uninterrupted continuation of the exact same locked tripod camera shot of Santa Claus from reference image 1 and reference image 2, " +
     "seated in the exact same cozy warm-lit fireplace cabin with zero scene change, smooth natural gestures, warm chuckle, friendly wave at the end, and precise lip-sync. " +
+    mrsClausBeat +
     `Speaking in the exact same loud, clear, warm, jovial grandfatherly voice from reference audio 1, Santa says: "${part2Text}" ` +
     "Soft fireplace crackle and gentle chimes in the background.";
 
   return [
-    { prompt: prompt1, duration: 15 },
-    { prompt: prompt2, duration: 15 },
+    { prompt: prompt1, duration: 15, includeMrsClaus: false },
+    { prompt: prompt2, duration: 15, includeMrsClaus: hasMrsClaus },
   ];
 }
 
-async function ensureReplicateRefs(): Promise<{ portraitPath: string; voicePath: string }> {
+async function ensureReplicateRefs(): Promise<{
+  portraitPath: string;
+  voicePath: string;
+  mrsClausPath: string | null;
+}> {
   const portraitPath = config.assets.santaPortraitPath;
   if (!fs.existsSync(portraitPath)) {
     throw new Error(`Missing Santa portrait reference at: ${portraitPath}`);
   }
+
+  const mrsClausPath =
+    config.video.enableMrsClausCameo && fs.existsSync(config.assets.mrsClausPortraitPath)
+      ? config.assets.mrsClausPortraitPath
+      : null;
 
   const voicePath = config.assets.santaVoicePath;
   if (!fs.existsSync(voicePath)) {
@@ -104,7 +123,7 @@ async function ensureReplicateRefs(): Promise<{ portraitPath: string; voicePath:
     ]);
   }
 
-  return { portraitPath, voicePath };
+  return { portraitPath, voicePath, mrsClausPath };
 }
 
 async function saveReplicateOutput(output: unknown, destPath: string): Promise<void> {
@@ -156,7 +175,7 @@ export class ReplicateVideoProvider implements VideoProvider {
     const replicate = new Replicate({ auth: config.video.replicate.apiToken });
 
     input.onProgress("Uploading Santa portrait & voice references to Replicate...", 15);
-    const { portraitPath, voicePath } = await ensureReplicateRefs();
+    const { portraitPath, voicePath, mrsClausPath } = await ensureReplicateRefs();
 
     const portraitBlob = new Blob([fs.readFileSync(portraitPath)], {
       type: portraitPath.endsWith(".png") ? "image/png" : "image/jpeg",
@@ -165,15 +184,24 @@ export class ReplicateVideoProvider implements VideoProvider {
       type: voicePath.endsWith(".wav") ? "audio/wav" : "audio/mpeg",
     });
 
-    const [portraitFile, voiceFile] = await Promise.all([
+    const [portraitFile, voiceFile, mrsClausFile] = await Promise.all([
       replicate.files.create(portraitBlob, { filename: path.basename(portraitPath) }),
       replicate.files.create(voiceBlob, { filename: path.basename(voicePath) }),
+      mrsClausPath
+        ? replicate.files.create(
+            new Blob([fs.readFileSync(mrsClausPath)], {
+              type: mrsClausPath.endsWith(".png") ? "image/png" : "image/jpeg",
+            }),
+            { filename: path.basename(mrsClausPath) },
+          )
+        : Promise.resolve(null),
     ]);
 
     const portraitUrl = portraitFile.urls.get;
     const voiceUrl = voiceFile.urls.get;
+    const mrsClausUrl = mrsClausFile?.urls.get ?? null;
 
-    const clipsSpec = buildReplicateClips(input.lines, input.durationMode);
+    const clipsSpec = buildReplicateClips(input.lines, input.durationMode, Boolean(mrsClausUrl));
     fs.mkdirSync(input.workDir, { recursive: true });
 
     const renderedPaths: string[] = [];
@@ -189,6 +217,9 @@ export class ReplicateVideoProvider implements VideoProvider {
       );
 
       const refImages = prevLastFrameUrl ? [prevLastFrameUrl, portraitUrl] : [portraitUrl];
+      if (clip.includeMrsClaus && mrsClausUrl) {
+        refImages.push(mrsClausUrl);
+      }
       const payload: Record<string, unknown> = {
         prompt: clip.prompt,
         reference_image_urls: refImages,

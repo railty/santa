@@ -165,19 +165,34 @@ function SidebarContent({ onItemSelect }: { onItemSelect?: () => void }) {
 
     return (
       <div className="flex h-full flex-col">
-        <div className="p-3">
+        <div className="grid grid-cols-2 gap-2 p-3">
           <button
             type="button"
             disabled={isBusy}
+            title="Start a new 15-second Santa video chat"
             onClick={() => {
               setConfirmDeleteId(null);
-              resetChat();
+              resetChat("15s");
               onItemSelect?.();
             }}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-red-900/20 transition hover:from-red-500 hover:to-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 px-2.5 py-2.5 text-xs font-semibold text-white shadow-md shadow-red-900/20 transition hover:from-red-500 hover:to-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Plus className="h-4 w-4" />
-            <span>New Chat</span>
+            <Plus className="h-3.5 w-3.5 shrink-0" />
+            <span className="whitespace-nowrap">15s Video</span>
+          </button>
+          <button
+            type="button"
+            disabled={isBusy}
+            title="Start a new 30-second Santa video chat"
+            onClick={() => {
+              setConfirmDeleteId(null);
+              resetChat("30s");
+              onItemSelect?.();
+            }}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-red-600/30 bg-red-600/10 px-2.5 py-2.5 text-xs font-semibold text-red-700 transition hover:bg-red-600/15 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-400/30 dark:bg-red-500/15 dark:text-red-200 dark:hover:bg-red-500/25"
+          >
+            <Plus className="h-3.5 w-3.5 shrink-0" />
+            <span className="whitespace-nowrap">30s Video</span>
           </button>
         </div>
 

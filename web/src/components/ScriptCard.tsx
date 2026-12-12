@@ -10,7 +10,8 @@ interface ScriptCardProps {
 }
 
 export function ScriptCard({ messageId, script }: ScriptCardProps) {
-  const durationMode = useChatStore((s) => s.durationMode);
+  const chatDurationMode = useChatStore((s) => s.durationMode);
+  const effectiveDuration = script.durationMode ?? chatDurationMode;
   const activeJobId = useChatStore((s) => s.activeJobId);
   const updateScriptLines = useChatStore((s) => s.updateScriptLines);
   const generateVideo = useChatStore((s) => s.generateVideo);
@@ -48,7 +49,7 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
             Santa&apos;s Script for {script.childName}
           </span>
           <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] text-slate-700 dark:bg-white/10 dark:text-slate-300">
-            {durationMode}
+            {effectiveDuration}
           </span>
         </div>
 
@@ -131,7 +132,7 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
           className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-red-900/25 transition hover:from-red-500 hover:to-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Clapperboard className="h-4 w-4" />
-          {activeJobId ? "Filming in progress..." : `Generate ${durationMode} Santa Video`}
+          {activeJobId ? "Filming in progress..." : `Generate ${effectiveDuration} Santa Video`}
         </button>
       </div>
     </div>
