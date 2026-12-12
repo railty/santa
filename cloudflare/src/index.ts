@@ -1,8 +1,16 @@
 import serverPkg from "../../server/package.json";
+import {
+  handleSupportConfig,
+  handleSupportSubmit,
+  handleSupportTickets,
+} from "./support";
 
 interface WorkerEnv extends Env {
   R2_PUBLIC_BASE_URL?: string;
   GITHUB_DISPATCH_TOKEN?: string;
+  GITHUB_SUPPORT_TOKEN?: string;
+  GITHUB_TOKEN?: string;
+  GITHUB_BRANCH?: string;
 }
 
 type DurationMode = "15s" | "30s";
@@ -528,6 +536,18 @@ export default {
           emailEnabled: Boolean(env.DOGGY_EMAIL_USERNAME && env.DOGGY_EMAIL_API_KEY),
         },
       });
+    }
+
+    if (pathname === "/api/support/config" && request.method === "GET") {
+      return handleSupportConfig(env);
+    }
+
+    if (pathname === "/api/support/tickets" && request.method === "GET") {
+      return handleSupportTickets(request, env);
+    }
+
+    if (pathname === "/api/support" && request.method === "POST") {
+      return handleSupportSubmit(request, env);
     }
 
     if (pathname === "/api/santa-avatar" && request.method === "GET") {

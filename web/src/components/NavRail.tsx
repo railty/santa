@@ -1,4 +1,4 @@
-import { Film, MessageSquare, Settings } from "lucide-react";
+import { Film, LifeBuoy, MessageSquare, Settings } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
 import { useUiStore, type AppSection } from "../store/useUiStore";
 import { useVideosStore } from "../store/useVideosStore";
@@ -17,6 +17,7 @@ export function NavRail() {
   const setActiveSection = useUiStore((s) => s.setActiveSection);
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen);
+  const openSupportModal = useUiStore((s) => s.openSupportModal);
 
   const activeJobId = useChatStore((s) => s.activeJobId);
   const jobsCount = useVideosStore((s) => s.jobs.length);
@@ -79,8 +80,18 @@ export function NavRail() {
         })}
       </div>
 
-      {/* Bottom utility item: Settings */}
+      {/* Bottom utility items: Support & Settings */}
       <div className="flex flex-col items-center gap-2">
+        <button
+          type="button"
+          onClick={openSupportModal}
+          title="Support & Feedback"
+          aria-label="Support and Feedback"
+          className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
+        >
+          <LifeBuoy className="h-5 w-5" />
+        </button>
+
         <button
           type="button"
           onClick={() => handleSelect("settings")}

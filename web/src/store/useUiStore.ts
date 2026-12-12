@@ -22,6 +22,7 @@ interface UiState {
   sidebarOpen: boolean;
   mobileDrawerOpen: boolean;
   selectedVideoId: string | null;
+  supportModalOpen: boolean;
 
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
@@ -31,6 +32,8 @@ interface UiState {
   setSidebarOpen: (open: boolean) => void;
   setMobileDrawerOpen: (open: boolean) => void;
   selectVideo: (jobId: string | null) => void;
+  openSupportModal: () => void;
+  closeSupportModal: () => void;
 }
 
 export const useUiStore = create<UiState>()(
@@ -42,6 +45,7 @@ export const useUiStore = create<UiState>()(
       sidebarOpen: true,
       mobileDrawerOpen: false,
       selectedVideoId: null,
+      supportModalOpen: false,
 
       setTheme: (theme) => {
         applyThemeToDocument(theme);
@@ -68,6 +72,10 @@ export const useUiStore = create<UiState>()(
       setMobileDrawerOpen: (mobileDrawerOpen) => set({ mobileDrawerOpen }),
 
       selectVideo: (selectedVideoId) => set({ selectedVideoId }),
+
+      openSupportModal: () => set({ supportModalOpen: true }),
+
+      closeSupportModal: () => set({ supportModalOpen: false }),
     }),
     {
       name: "santa-ui-prefs-v1",

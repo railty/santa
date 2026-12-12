@@ -3,6 +3,7 @@ import {
   Copy,
   Film,
   Info,
+  LifeBuoy,
   LogIn,
   LogOut,
   Moon,
@@ -35,6 +36,7 @@ export function SettingsPage() {
   const setTheme = useUiStore((s) => s.setTheme);
   const fontSize = useUiStore((s) => s.fontSize);
   const setFontSize = useUiStore((s) => s.setFontSize);
+  const openSupportModal = useUiStore((s) => s.openSupportModal);
 
   const durationMode = useChatStore((s) => s.durationMode);
   const setDurationMode = useChatStore((s) => s.setDurationMode);
@@ -273,6 +275,31 @@ export function SettingsPage() {
             </div>
           </section>
         )}
+
+        {/* Support & Feedback */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-white/10 dark:bg-white/[0.04]">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <LifeBuoy className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-amber-400" />
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Support &amp; Feedback
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  Found a bug or have an idea? Send us feedback with optional screenshots and track your requests.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={openSupportModal}
+              className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-xl bg-red-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-red-500 sm:self-auto"
+            >
+              <LifeBuoy className="h-3.5 w-3.5" />
+              Send Feedback
+            </button>
+          </div>
+        </section>
 
         {/* About & Versions */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-white/10 dark:bg-white/[0.04]">

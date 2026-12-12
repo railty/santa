@@ -8,6 +8,7 @@ import { MobileBottomNav } from "./components/MobileBottomNav";
 import { NavRail } from "./components/NavRail";
 import { SettingsPage } from "./components/SettingsPage";
 import { Sidebar } from "./components/Sidebar";
+import { SupportModal } from "./components/SupportModal";
 import { VideoDetailPane } from "./components/VideoDetailPane";
 import { VideoWatchPage } from "./components/VideoWatchPage";
 import { useAuthStore } from "./store/useAuthStore";
@@ -155,6 +156,7 @@ function WorkshopApp() {
 
       <MobileBottomNav />
       <AuthUpgradeModal />
+      <SupportModal />
     </div>
   );
 }

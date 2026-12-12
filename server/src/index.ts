@@ -16,6 +16,12 @@ import { generateSantaScriptChat } from "./llm/santaScript.js";
 import { masterVideo } from "./postprocess/ffmpeg.js";
 import { getVideoProvider } from "./providers/index.js";
 import { sendVideoQueuedEmail } from "./services/email.js";
+import {
+  createSupportTicket,
+  getSupportRepoConfig,
+  listSupportTickets,
+  type SupportSubmissionInput,
+} from "./services/support.js";
 import { verifyAuthenticatedUser } from "./services/supabase.js";
 import { startSupabaseWorkerLoop } from "./worker/processJob.js";
 
@@ -71,6 +77,40 @@ app.get("/api/config", (_req, res) => {
       emailEnabled: config.email.enabled,
     },
   });
+});
+
+app.get("/api/support/config", (_req, res) => {
+  const cfg = getSupportRepoConfig();
+  res.json({
+    configured: cfg.configured,
+    projectId: "santa",
+    repo: cfg.configured ? cfg.repoFull : undefined,
+  });
+});
+
+app.get("/api/support/tickets", async (req, res) => {
+  const raw = String(req.query.numbers || "");
+  const numbers = raw
+    .split(",")
+    .map((n) => Number.parseInt(n.trim(), 10))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  try {
+    const tickets = await listSupportTickets(numbers);
+    res.json({ success: true, tickets });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to load tickets";
+    res.status(500).json({ error: message });
+  }
+});
+
+app.post("/api/support", express.json({ limit: "25mb" }), async (req, res) => {
+  try {
+    const result = await createSupportTicket(req.body as SupportSubmissionInput);
+    res.status(result.status).json(result.payload);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to submit support request";
+    res.status(500).json({ error: message });
+  }
 });
 
 const ChatRequestSchema = z.object({
