@@ -109,12 +109,8 @@ function WorkshopApp() {
             <>
               <main className="flex-1 overflow-y-auto">
                 <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6">
-                  {messages.map((msg, idx) => (
-                    <ChatMessage
-                      key={msg.id}
-                      message={msg}
-                      isLast={idx === messages.length - 1}
-                    />
+                  {messages.map((msg) => (
+                    <ChatMessage key={msg.id} message={msg} />
                   ))}
 
                   {isDrafting && (

@@ -29,8 +29,11 @@ export interface SantaVideoJobRow {
   queued_email_sent_at: string | null;
   ready_email_status: EmailDeliveryStatus;
   ready_email_sent_at: string | null;
+  failed_email_status: EmailDeliveryStatus;
+  failed_email_sent_at: string | null;
   attempts: number;
   max_attempts: number;
+  next_retry_at: string | null;
   locked_by: string | null;
   heartbeat_at: string | null;
   error_message: string | null;
@@ -166,6 +169,9 @@ export async function updateSupabaseJob(
       | "queued_email_sent_at"
       | "ready_email_status"
       | "ready_email_sent_at"
+      | "failed_email_status"
+      | "failed_email_sent_at"
+      | "next_retry_at"
       | "heartbeat_at"
       | "completed_at"
       | "error_message"
@@ -230,6 +236,29 @@ export async function listFailedReadyEmailJobs(limit = 5): Promise<SantaVideoJob
 
   if (error) {
     console.error("[supabaseQueue] listFailedReadyEmailJobs failed:", error.message);
+    return [];
+  }
+
+  return (data as SantaVideoJobRow[]) ?? [];
+}
+
+/**
+ * Finds permanently failed jobs whose failure notification email has not yet
+ * been sent (either due to a transient email error or because the job was
+ * marked failed by stale-job recovery).
+ */
+export async function listPendingFailedEmailJobs(limit = 5): Promise<SantaVideoJobRow[]> {
+  const client = requireAdmin();
+  const { data, error } = await client
+    .from(TABLE)
+    .select("*")
+    .eq("status", "failed")
+    .in("failed_email_status", ["pending", "failed"])
+    .order("updated_at", { ascending: true })
+    .limit(limit);
+
+  if (error) {
+    console.error("[supabaseQueue] listPendingFailedEmailJobs failed:", error.message);
     return [];
   }
 

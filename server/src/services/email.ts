@@ -103,3 +103,28 @@ export async function sendVideoReadyEmail(params: {
     ].join("\n"),
   });
 }
+
+export async function sendVideoFailedEmail(params: {
+  to: string;
+  childName: string;
+  jobId: string;
+}): Promise<SendEmailResult> {
+  const retryUrl = config.appBaseUrl;
+  return sendDoggyEmail({
+    to: params.to,
+    subject: `Santa's workshop hit a snag with ${params.childName}'s video`,
+    text: [
+      `Hi there,`,
+      ``,
+      `We're sorry — Santa's elves ran into a technical hiccup while filming ${params.childName}'s Christmas video, and our automatic retries were unable to finish it.`,
+      ``,
+      `Please try submitting your request again here:`,
+      retryUrl,
+      ``,
+      `Job reference: ${params.jobId}`,
+      ``,
+      `Warm wishes from the North Pole,`,
+      `Santa's Video Workshop`,
+    ].join("\n"),
+  });
+}

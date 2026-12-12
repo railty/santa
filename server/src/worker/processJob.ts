@@ -5,14 +5,43 @@ import { config } from "../config.js";
 import {
   claimNextSupabaseJob,
   listFailedReadyEmailJobs,
+  listPendingFailedEmailJobs,
   requeueStaleSupabaseJobs,
   updateSupabaseJob,
   type SantaVideoJobRow,
 } from "../jobs/supabaseQueue.js";
 import { masterVideo } from "../postprocess/ffmpeg.js";
 import { getVideoProvider } from "../providers/index.js";
-import { sendVideoReadyEmail } from "../services/email.js";
+import { sendVideoFailedEmail, sendVideoReadyEmail } from "../services/email.js";
 import { uploadVideoToR2 } from "../services/r2.js";
+
+/**
+ * Scalable retry backoff schedule indexed by completed failed attempt (1-based):
+ *   - After attempt 1 fails -> wait 5 minutes
+ *   - After attempt 2 fails -> wait 1 hour
+ *   - If max_attempts is ever raised beyond 3 -> double each step, capped at 6 hours
+ */
+const RETRY_BACKOFF_SCHEDULE_MS = [5 * 60_000, 60 * 60_000];
+const MAX_RETRY_BACKOFF_MS = 6 * 60 * 60_000;
+
+export function getRetryDelayMs(failedAttempt: number): number {
+  const idx = Math.max(0, failedAttempt - 1);
+  if (idx < RETRY_BACKOFF_SCHEDULE_MS.length) {
+    return RETRY_BACKOFF_SCHEDULE_MS[idx];
+  }
+  const extraSteps = idx - (RETRY_BACKOFF_SCHEDULE_MS.length - 1);
+  const lastBase = RETRY_BACKOFF_SCHEDULE_MS[RETRY_BACKOFF_SCHEDULE_MS.length - 1];
+  return Math.min(MAX_RETRY_BACKOFF_MS, lastBase * 2 ** extraSteps);
+}
+
+function formatRetryDelay(delayMs: number): string {
+  const mins = Math.round(delayMs / 60_000);
+  if (mins < 60) {
+    return `${mins} ${mins === 1 ? "minute" : "minutes"}`;
+  }
+  const hours = Math.round((mins / 60) * 10) / 10;
+  return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+}
 
 function slugify(text: string): string {
   return (
@@ -56,6 +85,40 @@ export async function retryFailedReadyEmails(): Promise<number> {
         ready_email_sent_at: new Date().toISOString(),
       });
       console.log(`[worker] retried & sent ready email for job ${job.id} -> ${job.notify_email}`);
+    }
+  }
+
+  return sentCount;
+}
+
+/**
+ * Sends or retries "Generation Failed" emails for permanently failed jobs
+ * whose notification email hasn't been delivered yet.
+ */
+export async function retryPendingFailedEmails(): Promise<number> {
+  if (!config.email.enabled) return 0;
+
+  const jobs = await listPendingFailedEmailJobs(3);
+  let sentCount = 0;
+
+  for (const job of jobs) {
+    const mail = await sendVideoFailedEmail({
+      to: job.notify_email,
+      childName: job.child_name,
+      jobId: job.id,
+    });
+
+    if (mail.sent) {
+      sentCount += 1;
+      await updateSupabaseJob(job.id, {
+        failed_email_status: "sent",
+        failed_email_sent_at: new Date().toISOString(),
+      });
+      console.log(`[worker] sent failure email for job ${job.id} -> ${job.notify_email}`);
+    } else if (!mail.skipped) {
+      await updateSupabaseJob(job.id, {
+        failed_email_status: "failed",
+      });
     }
   }
 
@@ -170,15 +233,49 @@ export async function processSupabaseJob(row: SantaVideoJobRow): Promise<void> {
     console.error(`[worker] job ${row.id} failed:`, err);
 
     const willRetry = row.attempts < row.max_attempts;
-    await updateSupabaseJob(row.id, {
-      status: willRetry ? "queued" : "failed",
-      stage: willRetry
-        ? `Hit a snag (attempt ${row.attempts}/${row.max_attempts}), retrying shortly...`
-        : "Generation failed",
-      error_message: message,
-      locked_by: null,
-      heartbeat_at: null,
-    });
+    if (willRetry) {
+      const delayMs = getRetryDelayMs(row.attempts);
+      const nextRetryAt = new Date(Date.now() + delayMs).toISOString();
+      const delayLabel = formatRetryDelay(delayMs);
+
+      await updateSupabaseJob(row.id, {
+        status: "queued",
+        stage: `Hit a snag (attempt ${row.attempts}/${row.max_attempts}) — retrying in ${delayLabel}...`,
+        next_retry_at: nextRetryAt,
+        error_message: message,
+        locked_by: null,
+        heartbeat_at: null,
+      });
+      console.log(
+        `[worker] scheduled retry for job ${row.id} in ${delayLabel} (at ${nextRetryAt})`,
+      );
+    } else {
+      safeRemove(workDir);
+
+      await updateSupabaseJob(row.id, {
+        status: "failed",
+        stage: "Generation failed",
+        next_retry_at: null,
+        error_message: message,
+        locked_by: null,
+        heartbeat_at: null,
+      });
+
+      const mail = await sendVideoFailedEmail({
+        to: row.notify_email,
+        childName: row.child_name,
+        jobId: row.id,
+      });
+
+      await updateSupabaseJob(row.id, {
+        failed_email_status: mail.sent ? "sent" : mail.skipped ? "pending" : "failed",
+        failed_email_sent_at: mail.sent ? new Date().toISOString() : null,
+      });
+
+      if (mail.sent) {
+        console.log(`[worker] sent failure email for job ${row.id} -> ${row.notify_email}`);
+      }
+    }
   } finally {
     clearInterval(heartbeatTimer);
   }
@@ -240,6 +337,7 @@ export function startSupabaseWorkerLoop(options?: {
             console.log(`[worker] recovered ${recovered} stale job(s)`);
           }
           await retryFailedReadyEmails();
+          await retryPendingFailedEmails();
         }
 
         const job = await claimNextSupabaseJob(workerId, providers);
