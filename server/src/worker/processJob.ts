@@ -6,6 +6,7 @@ import {
   claimNextSupabaseJob,
   listFailedReadyEmailJobs,
   listPendingFailedEmailJobs,
+  refundSupabaseJob,
   requeueStaleSupabaseJobs,
   updateSupabaseJob,
   type SantaVideoJobRow,
@@ -102,10 +103,16 @@ export async function retryPendingFailedEmails(): Promise<number> {
   let sentCount = 0;
 
   for (const job of jobs) {
+    // Ensure any permanently failed job is refunded before emailing
+    if (job.cost_cents > 0 && !job.refunded_at) {
+      await refundSupabaseJob(job.id, job.error_message || "Video generation failed");
+    }
+
     const mail = await sendVideoFailedEmail({
       to: job.notify_email,
       childName: job.child_name,
       jobId: job.id,
+      refundedCents: job.cost_cents > 0 ? job.cost_cents : undefined,
     });
 
     if (mail.sent) {
@@ -261,10 +268,23 @@ export async function processSupabaseJob(row: SantaVideoJobRow): Promise<void> {
         heartbeat_at: null,
       });
 
+      const refund = await refundSupabaseJob(row.id, message);
+      if (refund.refunded && refund.amountCents) {
+        console.log(
+          `[worker] refunded $${(refund.amountCents / 100).toFixed(2)} for failed job ${row.id}`,
+        );
+      }
+
       const mail = await sendVideoFailedEmail({
         to: row.notify_email,
         childName: row.child_name,
         jobId: row.id,
+        refundedCents:
+          refund.refunded && refund.amountCents
+            ? refund.amountCents
+            : row.cost_cents > 0
+              ? row.cost_cents
+              : undefined,
       });
 
       await updateSupabaseJob(row.id, {

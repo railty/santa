@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { AuthUpgradeModal } from "./components/AuthUpgradeModal";
 import { ChatInput } from "./components/ChatInput";
 import { ChatMessage } from "./components/ChatMessage";
+import { CreditsModal } from "./components/CreditsModal";
 import { Header } from "./components/Header";
 import { MobileBottomNav } from "./components/MobileBottomNav";
 import { NavRail } from "./components/NavRail";
@@ -13,6 +14,7 @@ import { VideoDetailPane } from "./components/VideoDetailPane";
 import { VideoWatchPage } from "./components/VideoWatchPage";
 import { useAuthStore } from "./store/useAuthStore";
 import { useChatStore } from "./store/useChatStore";
+import { useCreditsStore } from "./store/useCreditsStore";
 import { useUiStore } from "./store/useUiStore";
 import { useVideosStore } from "./store/useVideosStore";
 
@@ -49,6 +51,7 @@ function WorkshopApp() {
   const consumePendingScript = useAuthStore((s) => s.consumePendingScript);
 
   const activeSection = useUiStore((s) => s.activeSection);
+  const loadCredits = useCreditsStore((s) => s.loadCredits);
   const loadJobs = useVideosStore((s) => s.loadJobs);
   const clearJobs = useVideosStore((s) => s.clearJobs);
   const hasLoadedJobs = useVideosStore((s) => s.hasLoaded);
@@ -60,12 +63,13 @@ function WorkshopApp() {
     void initAuth();
   }, [loadConfig, initAuth]);
 
-  // Load chat history for the active Supabase user (both anonymous guests & signed-in users).
+  // Load chat history & credit balance for the active Supabase user (both guests & signed-in users).
   useEffect(() => {
     if (!authInitialized) return;
+    void loadCredits();
     if (!authEnabled) return;
     void syncForUser(authUserId);
-  }, [authInitialized, authEnabled, authUserId, syncForUser]);
+  }, [authInitialized, authEnabled, authUserId, isAnonymous, syncForUser, loadCredits]);
 
   // Load past videos when signed in (or when auth is disabled), and clear on sign-out.
   useEffect(() => {
@@ -152,6 +156,7 @@ function WorkshopApp() {
 
       <MobileBottomNav />
       <AuthUpgradeModal />
+      <CreditsModal />
       <SupportModal />
     </div>
   );

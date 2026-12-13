@@ -2,6 +2,7 @@ import { Check, Clapperboard, Pencil, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
+import { formatCents, useCreditsStore } from "../store/useCreditsStore";
 import type { SantaScriptDraft } from "../types";
 
 interface ScriptCardProps {
@@ -20,9 +21,25 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
   const isAnonymous = useAuthStore((s) => s.isAnonymous);
   const openUpgradeModal = useAuthStore((s) => s.openUpgradeModal);
 
+  const balanceCents = useCreditsStore((s) => s.balanceCents);
+  const creditsLoaded = useCreditsStore((s) => s.loaded);
+  const pricing = useCreditsStore((s) => s.pricing);
+  const openCreditsModal = useCreditsStore((s) => s.openCreditsModal);
+
+  const costCents =
+    effectiveDuration === "15s" ? pricing.price15sCents : pricing.price30sCents;
+
   const handleGenerateClick = () => {
     if (authEnabled && isAnonymous) {
       openUpgradeModal(script);
+      return;
+    }
+    if (creditsLoaded && balanceCents < costCents) {
+      openCreditsModal({
+        neededCents: costCents,
+        durationMode: effectiveDuration,
+        script,
+      });
       return;
     }
     void generateVideo(script);
@@ -132,7 +149,9 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
           className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-red-900/25 transition hover:from-red-500 hover:to-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Clapperboard className="h-4 w-4" />
-          {activeJobId ? "Filming in progress..." : `Generate ${effectiveDuration} Santa Video`}
+          {activeJobId
+            ? "Filming in progress..."
+            : `Generate ${effectiveDuration} Video · ${formatCents(costCents)}`}
         </button>
       </div>
     </div>

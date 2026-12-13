@@ -1,6 +1,7 @@
-import { Film, LogIn, LogOut, Menu, Moon, Sparkles, Sun, UserCheck } from "lucide-react";
+import { Film, LogIn, LogOut, Menu, Moon, Sparkles, Sun, UserCheck, Wallet } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
+import { formatCents, useCreditsStore } from "../store/useCreditsStore";
 import { useUiStore } from "../store/useUiStore";
 
 export function Header() {
@@ -19,6 +20,9 @@ export function Header() {
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const mobileDrawerOpen = useUiStore((s) => s.mobileDrawerOpen);
   const setMobileDrawerOpen = useUiStore((s) => s.setMobileDrawerOpen);
+
+  const balanceCents = useCreditsStore((s) => s.balanceCents);
+  const openCreditsModal = useCreditsStore((s) => s.openCreditsModal);
 
   return (
     <header className="z-20 shrink-0 border-b border-slate-200 bg-white/90 backdrop-blur-md dark:border-white/10 dark:bg-slate-950/85">
@@ -83,6 +87,16 @@ export function Header() {
             <Film className="h-3.5 w-3.5 text-red-600 dark:text-amber-400" />
             <span>{durationMode}</span>
           </div>
+
+          <button
+            type="button"
+            onClick={() => openCreditsModal(null)}
+            title="Workshop credits — click to redeem a coupon or view pricing"
+            className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25"
+          >
+            <Wallet className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+            <span className="font-mono">{formatCents(balanceCents)}</span>
+          </button>
 
           <button
             type="button"

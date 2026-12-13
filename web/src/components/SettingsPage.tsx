@@ -10,13 +10,16 @@ import {
   Palette,
   Settings,
   Sun,
+  Ticket,
   Type,
   UserCheck,
   UserRound,
+  Wallet,
 } from "lucide-react";
 import { useState } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
+import { formatCents, useCreditsStore } from "../store/useCreditsStore";
 import { useUiStore, type FontSizeMode, type ThemeMode } from "../store/useUiStore";
 
 const FONT_SIZE_OPTIONS: Array<{
@@ -50,6 +53,11 @@ export function SettingsPage() {
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const openUpgradeModal = useAuthStore((s) => s.openUpgradeModal);
   const signOut = useAuthStore((s) => s.signOut);
+
+  const balanceCents = useCreditsStore((s) => s.balanceCents);
+  const pricing = useCreditsStore((s) => s.pricing);
+  const ledger = useCreditsStore((s) => s.ledger);
+  const openCreditsModal = useCreditsStore((s) => s.openCreditsModal);
 
   const handleCopyUserId = async () => {
     if (!userId) return;
@@ -198,6 +206,89 @@ export function SettingsPage() {
               ))}
             </div>
           </div>
+        </section>
+
+        {/* Credits & Billing */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-white/10 dark:bg-white/[0.04]">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Wallet className="h-4 w-4 text-red-600 dark:text-amber-400" />
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Credits &amp; Coupons
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => openCreditsModal(null)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-red-500"
+            >
+              <Ticket className="h-3.5 w-3.5" />
+              Redeem / Top Up
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-amber-500/25 bg-amber-50/70 px-3.5 py-2.5 dark:border-amber-400/20 dark:bg-amber-500/10">
+              <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80">Balance</p>
+              <p className="mt-0.5 font-mono text-base font-bold text-slate-900 dark:text-white">
+                {formatCents(balanceCents)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 dark:border-white/10 dark:bg-slate-950/60">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">15s Santa Video</p>
+              <p className="mt-0.5 font-mono text-sm font-semibold text-slate-900 dark:text-white">
+                {formatCents(pricing.price15sCents)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 dark:border-white/10 dark:bg-slate-950/60">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">30s Santa Video</p>
+              <p className="mt-0.5 font-mono text-sm font-semibold text-slate-900 dark:text-white">
+                {formatCents(pricing.price30sCents)}
+              </p>
+            </div>
+          </div>
+
+          {ledger.length > 0 && (
+            <div className="mt-4">
+              <p className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                Recent Activity
+              </p>
+              <div className="divide-y divide-slate-200/70 overflow-hidden rounded-xl border border-slate-200/80 dark:divide-white/10 dark:border-white/10">
+                {ledger.slice(0, 10).map((item) => {
+                  const isCredit = item.deltaCents > 0;
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-3 bg-slate-50/70 px-3.5 py-2 text-xs dark:bg-slate-950/40"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-slate-800 dark:text-slate-200">
+                          {item.description}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {new Date(item.createdAt).toLocaleString()}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right font-mono">
+                        <p
+                          className={`font-semibold ${
+                            isCredit
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-rose-600 dark:text-rose-400"
+                          }`}
+                        >
+                          {isCredit ? `+${formatCents(item.deltaCents)}` : formatCents(item.deltaCents)}
+                        </p>
+                        <p className="text-[10px] text-slate-400 dark:text-slate-500">
+                          Bal {formatCents(item.balanceAfterCents)}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Account */}

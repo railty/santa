@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import {
   fetchServerConfig,
+  InsufficientCreditsError,
   sendSantaChat,
   startVideoGeneration,
   subscribeToJob,
@@ -21,6 +22,7 @@ import type {
   ServerConfig,
   VideoJob,
 } from "../types";
+import { useCreditsStore } from "./useCreditsStore";
 import { useUiStore } from "./useUiStore";
 import { useVideosStore } from "./useVideosStore";
 
@@ -545,11 +547,18 @@ export const useChatStore = create<ChatState>()(
 
           const convId = get().activeConversationId;
 
+          const effectiveDuration = script.durationMode ?? get().durationMode;
+
           try {
-            const job = await startVideoGeneration({
+            const { job, balanceCents } = await startVideoGeneration({
               ...script,
-              durationMode: script.durationMode ?? get().durationMode,
+              durationMode: effectiveDuration,
             });
+
+            if (typeof balanceCents === "number") {
+              useCreditsStore.getState().setBalanceCents(balanceCents);
+            }
+            void useCreditsStore.getState().loadCredits();
 
             const jobMsgId = `job-${job.id}`;
             const jobMsg: ChatMessageItem = {
@@ -604,8 +613,22 @@ export const useChatStore = create<ChatState>()(
               if (finishedMessages) {
                 void persistActiveConversation({ id: convId, messages: finishedMessages });
               }
+              if (updatedJob.status === "failed") {
+                // Refresh credits so any automatic refund shows immediately
+                void useCreditsStore.getState().loadCredits();
+              }
             });
           } catch (err) {
+            if (err instanceof InsufficientCreditsError) {
+              useCreditsStore.getState().setBalanceCents(err.balanceCents);
+              useCreditsStore.getState().openCreditsModal({
+                neededCents: err.costCents,
+                durationMode: effectiveDuration,
+                script,
+              });
+              set({ activeJobId: null });
+              return;
+            }
             const message =
               err instanceof Error ? err.message : "Failed to start video generation";
             set({ error: message, activeJobId: null });

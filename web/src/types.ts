@@ -70,3 +70,34 @@ export interface ServerConfig {
     emailEnabled: boolean;
   };
 }
+
+export interface CreditPricing {
+  welcomeCreditCents: number;
+  price15sCents: number;
+  price30sCents: number;
+  allowedTopupCents: number[];
+}
+
+export interface CreditLedgerItem {
+  id: string;
+  deltaCents: number;
+  balanceAfterCents: number;
+  entryType:
+    | "welcome_bonus"
+    | "video_charge"
+    | "video_refund"
+    | "coupon_redeem"
+    | "stripe_topup"
+    | "admin_adjustment";
+  referenceId: string | null;
+  description: string;
+  createdAt: string;
+}
+
+export interface CreditSummary {
+  balanceCents: number;
+  hasWallet: boolean;
+  isAnonymous: boolean;
+  pricing: CreditPricing;
+  ledger: CreditLedgerItem[];
+}

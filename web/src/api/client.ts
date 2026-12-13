@@ -1,5 +1,23 @@
 import { supabase } from "../lib/supabase";
-import type { DurationMode, SantaScriptDraft, ServerConfig, VideoJob } from "../types";
+import type {
+  CreditSummary,
+  DurationMode,
+  SantaScriptDraft,
+  ServerConfig,
+  VideoJob,
+} from "../types";
+
+export class InsufficientCreditsError extends Error {
+  balanceCents: number;
+  costCents: number;
+
+  constructor(message: string, balanceCents: number, costCents: number) {
+    super(message);
+    this.name = "InsufficientCreditsError";
+    this.balanceCents = balanceCents;
+    this.costCents = costCents;
+  }
+}
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
   if (!supabase) return {};
@@ -33,7 +51,7 @@ export async function sendSantaChat(
 
 export async function startVideoGeneration(
   script: SantaScriptDraft,
-): Promise<VideoJob> {
+): Promise<{ job: VideoJob; balanceCents?: number; costCents?: number }> {
   const authHeaders = await getAuthHeaders();
   const res = await fetch("/api/videos", {
     method: "POST",
@@ -41,10 +59,47 @@ export async function startVideoGeneration(
     body: JSON.stringify(script),
   });
   const data = await res.json();
+  if (res.status === 402 || data.code === "INSUFFICIENT_CREDITS") {
+    throw new InsufficientCreditsError(
+      data.error || "Not enough credits to generate this video.",
+      typeof data.balanceCents === "number" ? data.balanceCents : 0,
+      typeof data.costCents === "number" ? data.costCents : 0,
+    );
+  }
   if (!res.ok) {
     throw new Error(data.error || "Failed to start video generation");
   }
-  return data.job;
+  return {
+    job: data.job,
+    balanceCents: typeof data.balanceCents === "number" ? data.balanceCents : undefined,
+    costCents: typeof data.costCents === "number" ? data.costCents : undefined,
+  };
+}
+
+export async function fetchCredits(): Promise<CreditSummary> {
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch("/api/credits", { headers: authHeaders });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || "Failed to load credits");
+  }
+  return data as CreditSummary;
+}
+
+export async function redeemCouponCode(
+  code: string,
+): Promise<{ ok: true; code: string; amountCents: number; balanceCents: number }> {
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch("/api/coupons/redeem", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders },
+    body: JSON.stringify({ code }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || "Failed to redeem coupon code");
+  }
+  return data as { ok: true; code: string; amountCents: number; balanceCents: number };
 }
 
 export async function fetchJob(jobId: string): Promise<VideoJob> {

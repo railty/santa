@@ -16,6 +16,36 @@ export interface VerifiedUser {
   user: User;
 }
 
+export interface OptionalUser {
+  id: string;
+  email: string | null;
+  isAnonymous: boolean;
+}
+
+/**
+ * Resolves any valid Supabase user (including anonymous guests) from a Bearer JWT.
+ * Returns null if no token is present or the token is invalid.
+ */
+export async function resolveOptionalUser(
+  authHeader: string | undefined,
+): Promise<OptionalUser | null> {
+  if (!supabaseAdmin) return null;
+  const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token) return null;
+
+  try {
+    const { data, error } = await supabaseAdmin.auth.getUser(token);
+    if (error || !data.user) return null;
+    return {
+      id: data.user.id,
+      email: data.user.email ?? null,
+      isAnonymous: Boolean(data.user.is_anonymous || !data.user.email),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Verifies a Supabase Bearer JWT from the Authorization header and ensures
  * the user has upgraded out of anonymous guest mode (has a verified email).

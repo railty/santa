@@ -39,6 +39,29 @@ interface VerifiedUser {
   email: string;
 }
 
+interface OptionalUser {
+  id: string;
+  email: string | null;
+  isAnonymous: boolean;
+}
+
+interface EnqueueWithCreditResult {
+  ok: boolean;
+  code?: string;
+  error?: string;
+  job?: SantaVideoJobRow;
+  balanceCents?: number;
+  costCents?: number;
+}
+
+interface RedeemCouponResult {
+  ok: boolean;
+  code?: string;
+  error?: string;
+  amountCents?: number;
+  balanceCents?: number;
+}
+
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -120,6 +143,116 @@ async function verifyAuthenticatedUser(
   }
 
   return { ok: true, user: { id: user.id, email: user.email } };
+}
+
+async function resolveOptionalUser(
+  request: Request,
+  env: WorkerEnv,
+): Promise<OptionalUser | null> {
+  const authHeader = request.headers.get("Authorization") || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token) return null;
+
+  try {
+    const res = await fetch(`${env.SUPABASE_URL.replace(/\/+$/, "")}/auth/v1/user`, {
+      headers: {
+        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!res.ok) return null;
+    const user = (await res.json()) as { id?: string; email?: string; is_anonymous?: boolean };
+    if (!user.id) return null;
+    return {
+      id: user.id,
+      email: user.email ?? null,
+      isAnonymous: Boolean(user.is_anonymous || !user.email),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function handleGetCredits(request: Request, env: WorkerEnv): Promise<Response> {
+  const user = await resolveOptionalUser(request, env);
+  const res = await fetch(`${env.SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/rpc/santa_get_credit_summary`, {
+    method: "POST",
+    headers: supabaseHeaders(env),
+    body: JSON.stringify({
+      p_user_id: user?.id ?? null,
+      p_limit: 25,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    console.error(JSON.stringify({ event: "credits_fetch_failed", status: res.status, errText }));
+    return json({ error: "Failed to load credit balance" }, 500);
+  }
+
+  const summary = (await res.json()) as Record<string, unknown>;
+  return json({
+    ...summary,
+    isAnonymous: user ? user.isAnonymous : true,
+  });
+}
+
+async function handleRedeemCoupon(request: Request, env: WorkerEnv): Promise<Response> {
+  const auth = await verifyAuthenticatedUser(request, env);
+  if (!auth.ok) {
+    return json(
+      {
+        error:
+          auth.status === 403
+            ? "Please add your email or sign in with Google before redeeming a coupon code."
+            : auth.error,
+        code: "AUTH_REQUIRED",
+      },
+      auth.status,
+    );
+  }
+
+  let body: { code?: string };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return json({ error: "Invalid JSON body" }, 400);
+  }
+
+  const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
+  if (!/^[A-Z]{6}$/.test(code)) {
+    return json(
+      { error: "Coupon code must be exactly 6 letters (A-Z).", code: "INVALID_FORMAT" },
+      400,
+    );
+  }
+
+  const res = await fetch(`${env.SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/rpc/santa_redeem_coupon`, {
+    method: "POST",
+    headers: supabaseHeaders(env),
+    body: JSON.stringify({
+      p_user_id: auth.user.id,
+      p_code: code,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    console.error(JSON.stringify({ event: "coupon_redeem_failed", status: res.status, errText }));
+    return json({ error: "Failed to redeem coupon code" }, 500);
+  }
+
+  const result = (await res.json()) as RedeemCouponResult;
+  if (!result.ok) {
+    return json({ error: result.error || "Invalid coupon code", code: result.code }, 400);
+  }
+
+  return json({
+    ok: true,
+    code: result.code,
+    amountCents: result.amountCents,
+    balanceCents: result.balanceCents,
+  });
 }
 
 async function sendQueuedEmail(
@@ -346,33 +479,43 @@ async function handleCreateVideo(
     return json({ error: "Invalid video request: childName and 1-6 script lines are required." }, 400);
   }
 
-  const insertRes = await fetch(`${env.SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/santa_video_jobs`, {
-    method: "POST",
-    headers: {
-      ...supabaseHeaders(env),
-      Prefer: "return=representation",
+  const rpcRes = await fetch(
+    `${env.SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/rpc/santa_enqueue_video_with_credit`,
+    {
+      method: "POST",
+      headers: supabaseHeaders(env),
+      body: JSON.stringify({
+        p_user_id: auth.user.id,
+        p_notify_email: auth.user.email,
+        p_provider: env.JOB_TARGET_PROVIDER || "any",
+        p_child_name: childName,
+        p_duration_mode: durationMode,
+        p_payload: { childName, lines, durationMode },
+      }),
     },
-    body: JSON.stringify({
-      user_id: auth.user.id,
-      notify_email: auth.user.email,
-      provider: env.JOB_TARGET_PROVIDER || "any",
-      status: "queued",
-      stage: "Queued in Santa's workshop — waiting for the next available elf...",
-      progress: 5,
-      child_name: childName,
-      duration_mode: durationMode,
-      payload: { childName, lines, durationMode },
-    }),
-  });
+  );
 
-  if (!insertRes.ok) {
-    const errText = await insertRes.text().catch(() => "");
-    console.error(JSON.stringify({ event: "enqueue_failed", status: insertRes.status, errText }));
+  if (!rpcRes.ok) {
+    const errText = await rpcRes.text().catch(() => "");
+    console.error(JSON.stringify({ event: "enqueue_failed", status: rpcRes.status, errText }));
     return json({ error: "Failed to enqueue video job" }, 500);
   }
 
-  const rows = (await insertRes.json()) as SantaVideoJobRow[];
-  const row = rows[0];
+  const result = (await rpcRes.json()) as EnqueueWithCreditResult;
+  if (!result.ok) {
+    const status = result.code === "INSUFFICIENT_CREDITS" ? 402 : 400;
+    return json(
+      {
+        error: result.error || "Not enough credits to generate this video.",
+        code: result.code,
+        balanceCents: result.balanceCents,
+        costCents: result.costCents,
+      },
+      status,
+    );
+  }
+
+  const row = result.job;
   if (!row) {
     return json({ error: "Failed to enqueue video job" }, 500);
   }
@@ -391,7 +534,14 @@ async function handleCreateVideo(
     ]),
   );
 
-  return json({ job: rowToVideoJob(row, env) }, 202);
+  return json(
+    {
+      job: rowToVideoJob(row, env),
+      balanceCents: result.balanceCents,
+      costCents: result.costCents,
+    },
+    202,
+  );
 }
 
 async function handleGetJob(jobId: string, env: WorkerEnv): Promise<Response> {
@@ -548,6 +698,14 @@ export default {
 
     if (pathname === "/api/chat" && request.method === "POST") {
       return handleChat(request, env);
+    }
+
+    if (pathname === "/api/credits" && request.method === "GET") {
+      return handleGetCredits(request, env);
+    }
+
+    if (pathname === "/api/coupons/redeem" && request.method === "POST") {
+      return handleRedeemCoupon(request, env);
     }
 
     if (pathname === "/api/videos" && request.method === "POST") {

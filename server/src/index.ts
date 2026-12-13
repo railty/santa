@@ -6,9 +6,11 @@ import { z } from "zod";
 import { config } from "./config.js";
 import { jobStore, type VideoJob } from "./jobs/jobStore.js";
 import {
-  enqueueSupabaseJob,
+  enqueueSupabaseJobWithCredit,
+  getCreditSummary,
   getSupabaseJob,
   listUserSupabaseJobs,
+  redeemCoupon,
   rowToVideoJob,
   updateSupabaseJob,
 } from "./jobs/supabaseQueue.js";
@@ -22,7 +24,7 @@ import {
   listSupportTickets,
   type SupportSubmissionInput,
 } from "./services/support.js";
-import { verifyAuthenticatedUser } from "./services/supabase.js";
+import { resolveOptionalUser, verifyAuthenticatedUser } from "./services/supabase.js";
 import { startSupabaseWorkerLoop } from "./worker/processJob.js";
 
 const SERVER_VERSION: string = (() => {
@@ -232,13 +234,30 @@ app.post("/api/videos", async (req, res) => {
     }
 
     try {
-      const row = await enqueueSupabaseJob({
+      const result = await enqueueSupabaseJobWithCredit({
         userId: auth.user.id,
         notifyEmail: auth.user.email,
         childName: parsed.data.childName,
         lines: parsed.data.lines,
         durationMode: parsed.data.durationMode,
       });
+
+      if (!result.ok) {
+        const status = result.code === "INSUFFICIENT_CREDITS" ? 402 : 400;
+        res.status(status).json({
+          error: result.error || "Not enough credits to generate this video.",
+          code: result.code,
+          balanceCents: result.balanceCents,
+          costCents: result.costCents,
+        });
+        return;
+      }
+
+      const row = result.job;
+      if (!row) {
+        res.status(500).json({ error: "Failed to enqueue video job" });
+        return;
+      }
 
       // Fire-and-forget "in queue" email from the server so the response returns immediately
       void sendVideoQueuedEmail({
@@ -254,7 +273,11 @@ app.post("/api/videos", async (req, res) => {
       );
 
       const job = await rowToVideoJob(row);
-      res.status(202).json({ job });
+      res.status(202).json({
+        job,
+        balanceCents: result.balanceCents,
+        costCents: result.costCents,
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to enqueue video job";
       console.error("[/api/videos] enqueue error:", err);
@@ -275,6 +298,84 @@ app.post("/api/videos", async (req, res) => {
   void runVideoJob(job.id, parsed.data);
 
   res.status(202).json({ job });
+});
+
+app.get("/api/credits", async (req, res) => {
+  if (config.queue.mode !== "supabase") {
+    res.json({
+      balanceCents: 1000,
+      hasWallet: false,
+      isAnonymous: true,
+      pricing: {
+        welcomeCreditCents: 1000,
+        price15sCents: 499,
+        price30sCents: 899,
+        allowedTopupCents: [1000, 2500, 5000, 10000],
+      },
+      ledger: [],
+    });
+    return;
+  }
+
+  try {
+    const user = await resolveOptionalUser(req.headers.authorization);
+    const summary = await getCreditSummary(user?.id ?? null, 25);
+    res.json({
+      ...summary,
+      isAnonymous: user ? user.isAnonymous : true,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to load credit balance";
+    res.status(500).json({ error: message });
+  }
+});
+
+app.post("/api/coupons/redeem", async (req, res) => {
+  if (config.queue.mode !== "supabase") {
+    res.status(400).json({ error: "Coupons require Supabase mode." });
+    return;
+  }
+
+  const auth = await verifyAuthenticatedUser(req.headers.authorization);
+  if (!auth.ok) {
+    res.status(auth.status).json({
+      error:
+        auth.status === 403
+          ? "Please add your email or sign in with Google before redeeming a coupon code."
+          : auth.error,
+      code: "AUTH_REQUIRED",
+    });
+    return;
+  }
+
+  const code = typeof req.body?.code === "string" ? req.body.code.trim().toUpperCase() : "";
+  if (!/^[A-Z]{6}$/.test(code)) {
+    res.status(400).json({
+      error: "Coupon code must be exactly 6 letters (A-Z).",
+      code: "INVALID_FORMAT",
+    });
+    return;
+  }
+
+  try {
+    const result = await redeemCoupon(auth.user.id, code);
+    if (!result.ok) {
+      res.status(400).json({
+        error: result.error || "Invalid coupon code",
+        code: result.code,
+      });
+      return;
+    }
+    res.json({
+      ok: true,
+      code: result.code,
+      amountCents: result.amountCents,
+      balanceCents: result.balanceCents,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to redeem coupon code";
+    res.status(500).json({ error: message });
+  }
 });
 
 app.get("/api/my-jobs", async (req, res) => {

@@ -37,10 +37,67 @@ export interface SantaVideoJobRow {
   locked_by: string | null;
   heartbeat_at: string | null;
   error_message: string | null;
+  cost_cents: number;
+  refunded_at: string | null;
   created_at: string;
   started_at: string | null;
   completed_at: string | null;
   updated_at: string;
+}
+
+export interface CreditPricing {
+  welcomeCreditCents: number;
+  price15sCents: number;
+  price30sCents: number;
+  allowedTopupCents: number[];
+}
+
+export interface CreditLedgerItem {
+  id: string;
+  deltaCents: number;
+  balanceAfterCents: number;
+  entryType:
+    | "welcome_bonus"
+    | "video_charge"
+    | "video_refund"
+    | "coupon_redeem"
+    | "stripe_topup"
+    | "admin_adjustment";
+  referenceId: string | null;
+  description: string;
+  createdAt: string;
+}
+
+export interface CreditSummary {
+  balanceCents: number;
+  hasWallet: boolean;
+  pricing: CreditPricing;
+  ledger: CreditLedgerItem[];
+}
+
+export interface EnqueueWithCreditResult {
+  ok: boolean;
+  code?: string;
+  error?: string;
+  job?: SantaVideoJobRow;
+  balanceCents?: number;
+  costCents?: number;
+}
+
+export interface RedeemCouponResult {
+  ok: boolean;
+  code?: string;
+  error?: string;
+  amountCents?: number;
+  balanceCents?: number;
+}
+
+export interface RefundJobResult {
+  ok: boolean;
+  refunded?: boolean;
+  amountCents?: number;
+  balanceCents?: number;
+  error?: string;
 }
 
 const TABLE = "santa_video_jobs";
@@ -263,4 +320,84 @@ export async function listPendingFailedEmailJobs(limit = 5): Promise<SantaVideoJ
   }
 
   return (data as SantaVideoJobRow[]) ?? [];
+}
+
+export async function getCreditSummary(
+  userId: string | null,
+  limit = 25,
+): Promise<CreditSummary> {
+  const client = requireAdmin();
+  const { data, error } = await client.rpc("santa_get_credit_summary", {
+    p_user_id: userId,
+    p_limit: limit,
+  });
+
+  if (error || !data) {
+    throw new Error(`Failed to fetch credit summary: ${error?.message || "unknown error"}`);
+  }
+
+  return data as CreditSummary;
+}
+
+export async function enqueueSupabaseJobWithCredit(params: {
+  userId: string;
+  notifyEmail: string;
+  childName: string;
+  lines: string[];
+  durationMode: "15s" | "30s";
+  provider?: "any" | "comfyui" | "replicate";
+}): Promise<EnqueueWithCreditResult> {
+  const client = requireAdmin();
+  const payload: SantaVideoJobPayload = {
+    childName: params.childName,
+    lines: params.lines,
+    durationMode: params.durationMode,
+  };
+
+  const { data, error } = await client.rpc("santa_enqueue_video_with_credit", {
+    p_user_id: params.userId,
+    p_notify_email: params.notifyEmail,
+    p_provider: params.provider ?? config.queue.targetProvider,
+    p_child_name: params.childName,
+    p_duration_mode: params.durationMode,
+    p_payload: payload,
+  });
+
+  if (error || !data) {
+    throw new Error(`Failed to enqueue video job: ${error?.message || "unknown error"}`);
+  }
+
+  return data as EnqueueWithCreditResult;
+}
+
+export async function redeemCoupon(userId: string, code: string): Promise<RedeemCouponResult> {
+  const client = requireAdmin();
+  const { data, error } = await client.rpc("santa_redeem_coupon", {
+    p_user_id: userId,
+    p_code: code,
+  });
+
+  if (error || !data) {
+    throw new Error(`Failed to redeem coupon: ${error?.message || "unknown error"}`);
+  }
+
+  return data as RedeemCouponResult;
+}
+
+export async function refundSupabaseJob(
+  jobId: string,
+  reason = "Video generation failed",
+): Promise<RefundJobResult> {
+  const client = requireAdmin();
+  const { data, error } = await client.rpc("santa_refund_video_job", {
+    p_job_id: jobId,
+    p_reason: reason,
+  });
+
+  if (error || !data) {
+    console.error(`[supabaseQueue] refund RPC failed for job ${jobId}:`, error?.message);
+    return { ok: false, error: error?.message || "unknown error" };
+  }
+
+  return data as RefundJobResult;
 }

@@ -108,8 +108,13 @@ export async function sendVideoFailedEmail(params: {
   to: string;
   childName: string;
   jobId: string;
+  refundedCents?: number;
 }): Promise<SendEmailResult> {
   const retryUrl = config.appBaseUrl;
+  const refundLine =
+    params.refundedCents && params.refundedCents > 0
+      ? `Good news: your $${(params.refundedCents / 100).toFixed(2)} credit has been automatically refunded to your account.`
+      : null;
   return sendDoggyEmail({
     to: params.to,
     subject: `Santa's workshop hit a snag with ${params.childName}'s video`,
@@ -117,6 +122,7 @@ export async function sendVideoFailedEmail(params: {
       `Hi there,`,
       ``,
       `We're sorry — Santa's elves ran into a technical hiccup while filming ${params.childName}'s Christmas video, and our automatic retries were unable to finish it.`,
+      ...(refundLine ? [``, refundLine] : []),
       ``,
       `Please try submitting your request again here:`,
       retryUrl,
