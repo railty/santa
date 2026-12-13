@@ -1,5 +1,5 @@
 import { AlertTriangle, Loader2, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { AuthUpgradeModal } from "./components/AuthUpgradeModal";
 import { ChatInput } from "./components/ChatInput";
 import { ChatMessage } from "./components/ChatMessage";
@@ -18,6 +18,13 @@ import { useCreditsStore } from "./store/useCreditsStore";
 import { useUiStore } from "./store/useUiStore";
 import { useVideosStore } from "./store/useVideosStore";
 
+const AdminPage = lazy(() => import("./components/AdminPage"));
+
+function isAdminPath(): boolean {
+  if (typeof window === "undefined") return false;
+  return /^\/admin(?:\/.*)?$/.test(window.location.pathname);
+}
+
 function extractWatchJobId(): string | null {
   if (typeof window === "undefined") return null;
   const match = window.location.pathname.match(/^\/video\/([^/]+)\/?$/);
@@ -25,6 +32,20 @@ function extractWatchJobId(): string | null {
 }
 
 export function App() {
+  if (isAdminPath()) {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex min-h-dvh items-center justify-center bg-slate-50 dark:bg-slate-950">
+            <Loader2 className="h-5 w-5 animate-spin text-slate-500" />
+          </div>
+        }
+      >
+        <AdminPage />
+      </Suspense>
+    );
+  }
+
   const watchJobId = extractWatchJobId();
   if (watchJobId) {
     return <VideoWatchPage jobId={watchJobId} />;

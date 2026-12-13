@@ -1,5 +1,6 @@
 import serverPkg from "../../server/package.json";
 import santaScriptPromptTemplate from "../../prompts/llm-santa-script.md";
+import { handleAdminRequest } from "./admin";
 import {
   handleSupportConfig,
   handleSupportSubmit,
@@ -7,6 +8,7 @@ import {
 } from "./support";
 
 interface WorkerEnv extends Env {
+  ADMIN_EMAILS?: string;
   R2_PUBLIC_BASE_URL?: string;
   GITHUB_DISPATCH_TOKEN?: string;
   GITHUB_SUPPORT_TOKEN?: string;
@@ -678,6 +680,11 @@ export default {
           emailEnabled: Boolean(env.DOGGY_EMAIL_USERNAME && env.DOGGY_EMAIL_API_KEY),
         },
       });
+    }
+
+    if (pathname.startsWith("/api/admin")) {
+      const adminRes = await handleAdminRequest(request, pathname, env);
+      if (adminRes) return adminRes;
     }
 
     if (pathname === "/api/support/config" && request.method === "GET") {

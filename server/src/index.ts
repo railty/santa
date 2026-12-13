@@ -3,6 +3,7 @@ import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { createAdminRouter } from "./admin.js";
 import { config } from "./config.js";
 import { jobStore, type VideoJob } from "./jobs/jobStore.js";
 import {
@@ -80,6 +81,8 @@ app.get("/api/config", (_req, res) => {
     },
   });
 });
+
+app.use("/api/admin", createAdminRouter());
 
 app.get("/api/support/config", (_req, res) => {
   const cfg = getSupportRepoConfig();

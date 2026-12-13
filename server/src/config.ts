@@ -72,6 +72,10 @@ export const config = {
   appBaseUrl,
   repoRoot: REPO_ROOT,
   mediaOutDir: path.join(REPO_ROOT, "media", "web_outputs"),
+  adminEmails: (process.env.ADMIN_EMAILS || "")
+    .split(/[,;\s]+/)
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean),
 
   supabase: {
     url: supabaseUrl,
