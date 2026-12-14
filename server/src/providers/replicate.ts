@@ -2,8 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import Replicate from "replicate";
 import { config, type ReplicateModelKey, type ReplicateResolution } from "../config.js";
-import { concatClips, extractLastFrame, runFfmpeg } from "../postprocess/ffmpeg.js";
-import { loadPrompt } from "../prompts.js";
+import { extractLastFrame } from "../postprocess/ffmpeg.js";
+import {
+  buildMiniMaxClips,
+  ensureMiniMaxRefs,
+  finalizeMiniMaxClips,
+  guessMimeType,
+} from "./minimaxShared.js";
 import type { VideoGenerationInput, VideoGenerationResult, VideoProvider } from "./types.js";
 
 interface ReplicateModelSpec {
@@ -29,97 +34,6 @@ const REPLICATE_MODELS: Record<ReplicateModelKey, ReplicateModelSpec> = {
     defaultResolution: "768P",
   },
 };
-
-function buildReplicateClips(
-  lines: string[],
-  durationMode: "15s" | "30s",
-  hasMrsClaus: boolean,
-): Array<{ prompt: string; duration: number; includeMrsClaus: boolean }> {
-  const cleanLines = lines.map((l) => l.trim()).filter(Boolean);
-
-  if (durationMode === "15s") {
-    const combined = cleanLines.join(" ");
-    const mrsClausBeat = hasMrsClaus
-      ? `${loadPrompt("mrs-claus-replicate-15s.md", {}, { singleLine: true })} `
-      : "";
-    const prompt = loadPrompt(
-      "minimax-replicate-15s.md",
-      { mrsClausBeat, spokenText: combined },
-      { singleLine: true },
-    );
-    return [{ prompt, duration: 15, includeMrsClaus: hasMrsClaus }];
-  }
-
-  const splitIdx = Math.max(1, Math.ceil(cleanLines.length / 2));
-  const part1Text = cleanLines.slice(0, splitIdx).join(" ");
-  const part2Text = cleanLines.slice(splitIdx).join(" ") || part1Text;
-
-  const prompt1 = loadPrompt(
-    "minimax-replicate-30s-part1.md",
-    { spokenText: part1Text },
-    { singleLine: true },
-  );
-
-  const mrsClausBeat = hasMrsClaus
-    ? `${loadPrompt("mrs-claus-replicate-30s.md", {}, { singleLine: true })} `
-    : "";
-
-  const prompt2 = loadPrompt(
-    "minimax-replicate-30s-part2.md",
-    { mrsClausBeat, spokenText: part2Text },
-    { singleLine: true },
-  );
-
-  return [
-    { prompt: prompt1, duration: 15, includeMrsClaus: false },
-    { prompt: prompt2, duration: 15, includeMrsClaus: hasMrsClaus },
-  ];
-}
-
-async function ensureReplicateRefs(): Promise<{
-  portraitPath: string;
-  voicePath: string;
-  mrsClausPath: string | null;
-}> {
-  const portraitPath = config.assets.santaPortraitPath;
-  if (!fs.existsSync(portraitPath)) {
-    throw new Error(`Missing Santa portrait reference at: ${portraitPath}`);
-  }
-
-  const mrsClausPath =
-    config.video.enableMrsClausCameo && fs.existsSync(config.assets.mrsClausPortraitPath)
-      ? config.assets.mrsClausPortraitPath
-      : null;
-
-  const voicePath = config.assets.santaVoicePath;
-  if (!fs.existsSync(voicePath)) {
-    const srcVid = config.assets.santaRefVideoPath;
-    if (!fs.existsSync(srcVid)) {
-      throw new Error(
-        `Missing Santa voice reference (${voicePath}) and fallback speaking video (${srcVid}).`,
-      );
-    }
-    fs.mkdirSync(path.dirname(voicePath), { recursive: true });
-    await runFfmpeg([
-      "-ss",
-      "0",
-      "-t",
-      "6",
-      "-i",
-      srcVid,
-      "-vn",
-      "-ar",
-      "48000",
-      "-ac",
-      "1",
-      "-b:a",
-      "192k",
-      voicePath,
-    ]);
-  }
-
-  return { portraitPath, voicePath, mrsClausPath };
-}
 
 async function saveReplicateOutput(output: unknown, destPath: string): Promise<void> {
   // Replicate SDK v1 returns a FileOutput (ReadableStream / has .url() / .blob()) or URL string
@@ -170,33 +84,21 @@ export class ReplicateVideoProvider implements VideoProvider {
     const replicate = new Replicate({ auth: config.video.replicate.apiToken });
 
     input.onProgress("Uploading Santa portrait & voice references to Replicate...", 15);
-    const { portraitPath, voicePath, mrsClausPath } = await ensureReplicateRefs();
+    const { portraitPath, voicePath, mrsClausPath } = await ensureMiniMaxRefs();
 
-    const portraitBlob = new Blob([fs.readFileSync(portraitPath)], {
-      type: portraitPath.endsWith(".png") ? "image/png" : "image/jpeg",
-    });
-    const voiceBlob = new Blob([fs.readFileSync(voicePath)], {
-      type: voicePath.endsWith(".wav") ? "audio/wav" : "audio/mpeg",
-    });
+    const uploadFile = async (localPath: string) => {
+      const blob = new Blob([fs.readFileSync(localPath)], { type: guessMimeType(localPath) });
+      const created = await replicate.files.create(blob, { filename: path.basename(localPath) });
+      return created.urls.get;
+    };
 
-    const [portraitFile, voiceFile, mrsClausFile] = await Promise.all([
-      replicate.files.create(portraitBlob, { filename: path.basename(portraitPath) }),
-      replicate.files.create(voiceBlob, { filename: path.basename(voicePath) }),
-      mrsClausPath
-        ? replicate.files.create(
-            new Blob([fs.readFileSync(mrsClausPath)], {
-              type: mrsClausPath.endsWith(".png") ? "image/png" : "image/jpeg",
-            }),
-            { filename: path.basename(mrsClausPath) },
-          )
-        : Promise.resolve(null),
+    const [portraitUrl, voiceUrl, mrsClausUrl] = await Promise.all([
+      uploadFile(portraitPath),
+      uploadFile(voicePath),
+      mrsClausPath ? uploadFile(mrsClausPath) : Promise.resolve(null),
     ]);
 
-    const portraitUrl = portraitFile.urls.get;
-    const voiceUrl = voiceFile.urls.get;
-    const mrsClausUrl = mrsClausFile?.urls.get ?? null;
-
-    const clipsSpec = buildReplicateClips(input.lines, input.durationMode, Boolean(mrsClausUrl));
+    const clipsSpec = buildMiniMaxClips(input.lines, input.durationMode, Boolean(mrsClausUrl));
     fs.mkdirSync(input.workDir, { recursive: true });
 
     const renderedPaths: string[] = [];
@@ -235,21 +137,11 @@ export class ReplicateVideoProvider implements VideoProvider {
         input.onProgress(`Extracting continuity frame for Clip ${clipNum + 1}...`, baseProgress + 22);
         const lastPng = path.join(input.workDir, `clip_${clipNum}_last.png`);
         await extractLastFrame(clipPath, lastPng);
-        const lastBlob = new Blob([fs.readFileSync(lastPng)], { type: "image/png" });
-        const uploaded = await replicate.files.create(lastBlob, {
-          filename: path.basename(lastPng),
-        });
-        prevLastFrameUrl = uploaded.urls.get;
+        prevLastFrameUrl = await uploadFile(lastPng);
       }
     }
 
-    if (renderedPaths.length === 1) {
-      return { rawVideoPath: renderedPaths[0] };
-    }
-
-    input.onProgress("Stitching Santa clips seamlessly...", 82);
-    const combinedPath = path.join(input.workDir, "santa_combined.mp4");
-    await concatClips(renderedPaths[0], renderedPaths[1], combinedPath);
-    return { rawVideoPath: combinedPath };
+    const rawVideoPath = await finalizeMiniMaxClips(renderedPaths, input.workDir, input.onProgress);
+    return { rawVideoPath };
   }
 }

@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { config } from "../config.js";
+import { config, type QueueTargetProvider } from "../config.js";
 import { getVideoProvider } from "../providers/index.js";
 import { supabaseAdmin } from "../services/supabase.js";
 import { startSupabaseWorkerLoop } from "./processJob.js";
 
 function parseArgs(argv: string[]) {
-  let providerFilter: Array<"any" | "comfyui" | "replicate"> | undefined;
+  let providerFilter: QueueTargetProvider[] | undefined;
   let workerId: string | undefined;
   let pollIntervalMs: number | undefined;
   let once = false;
@@ -21,8 +21,9 @@ function parseArgs(argv: string[]) {
     } else if (arg === "--provider" && argv[i + 1]) {
       const val = argv[++i].toLowerCase();
       if (val === "comfyui") providerFilter = ["any", "comfyui"];
+      else if (val === "minimax" || val === "metaso") providerFilter = ["any", "minimax"];
       else if (val === "replicate") providerFilter = ["any", "replicate"];
-      else if (val === "any") providerFilter = ["any", "comfyui", "replicate"];
+      else if (val === "any") providerFilter = ["any", "minimax", "comfyui", "replicate"];
     } else if (arg === "--worker-id" && argv[i + 1]) {
       workerId = argv[++i];
     } else if (arg === "--poll" && argv[i + 1]) {
@@ -70,6 +71,11 @@ async function runPreflightChecks(): Promise<boolean> {
     } catch {
       console.warn(`  [WARN] ComfyUI: not reachable at ${config.video.comfyui.url} yet (will fail jobs until started)`);
     }
+  } else if (provider.name === "minimax") {
+    console.log(
+      `  [${config.video.minimax.apiKey ? "OK" : "FAIL"}]   Video: ${provider.displayName}`,
+    );
+    if (!config.video.minimax.apiKey) ok = false;
   } else {
     console.log(
       `  [${config.video.replicate.apiToken ? "OK" : "FAIL"}]   Video: ${provider.displayName}`,

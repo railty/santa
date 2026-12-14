@@ -1,5 +1,6 @@
 import { config, type VideoProviderName } from "../config.js";
 import { ComfyUIVideoProvider } from "./comfyui.js";
+import { MiniMaxVideoProvider } from "./minimax.js";
 import { ReplicateVideoProvider } from "./replicate.js";
 import type { VideoProvider } from "./types.js";
 
@@ -11,6 +12,8 @@ import type { VideoProvider } from "./types.js";
  *   3. Set VIDEO_PROVIDER=<name> in .env
  */
 const PROVIDER_FACTORIES: Record<string, () => VideoProvider> = {
+  minimax: () => new MiniMaxVideoProvider(),
+  metaso: () => new MiniMaxVideoProvider(),
   replicate: () => new ReplicateVideoProvider(),
   comfyui: () => new ComfyUIVideoProvider(),
   comfy: () => new ComfyUIVideoProvider(),
@@ -28,5 +31,5 @@ export function getVideoProvider(name: VideoProviderName | string = config.video
 }
 
 export function listVideoProviders(): string[] {
-  return ["replicate", "comfyui"];
+  return ["minimax", "replicate", "comfyui"];
 }

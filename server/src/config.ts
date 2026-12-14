@@ -11,9 +11,12 @@ export const REPO_ROOT = path.resolve(SERVER_DIR, "..");
 dotenv.config({ path: path.join(REPO_ROOT, ".env") });
 dotenv.config({ path: path.join(SERVER_DIR, ".env") });
 
-export type VideoProviderName = "replicate" | "comfyui";
+export type VideoProviderName = "minimax" | "replicate" | "comfyui";
+export type QueueTargetProvider = "any" | VideoProviderName;
 export type ReplicateModelKey = "h3-lite" | "h3-highspeed" | "h3";
 export type ReplicateResolution = "480P" | "768P" | "2K";
+export type MiniMaxResolution = "480P" | "768P" | "2K";
+export type MiniMaxUploadMode = "auto" | "files_api" | "r2";
 export type ComfyMode = "draft" | "final";
 
 function resolveRepoPath(envVal: string | undefined, candidates: string[]): string {
@@ -85,11 +88,8 @@ export const config = {
 
   queue: {
     mode: (supabaseQueueEnabled ? "supabase" : "memory") as "supabase" | "memory",
-    /** Default target provider saved on queued jobs ('any' | 'comfyui' | 'replicate') */
-    targetProvider: (process.env.JOB_TARGET_PROVIDER?.trim().toLowerCase() || "any") as
-      | "any"
-      | "comfyui"
-      | "replicate",
+    /** Default target provider saved on queued jobs ('any' | 'minimax' | 'comfyui' | 'replicate') */
+    targetProvider: (process.env.JOB_TARGET_PROVIDER?.trim().toLowerCase() || "any") as QueueTargetProvider,
     /**
      * When true, the Express server also runs an in-process worker loop.
      * Set RUN_INLINE_WORKER=false on a hosted server when using a separate local GPU worker (Option B).
@@ -124,6 +124,15 @@ export const config = {
   video: {
     provider: (process.env.VIDEO_PROVIDER?.trim().toLowerCase() || "replicate") as VideoProviderName,
     enableMrsClausCameo: parseBool(process.env.ENABLE_MRS_CLAUS_CAMEO, true),
+    minimax: {
+      apiKey: process.env.MINIMAX_API_KEY?.trim() || "",
+      baseUrl: (process.env.MINIMAX_API_BASE_URL?.trim() || "https://api.minimax.io").replace(/\/+$/, ""),
+      model: process.env.MINIMAX_MODEL?.trim() || "MiniMax-H3",
+      resolution: (process.env.MINIMAX_RESOLUTION?.trim() || "768P") as MiniMaxResolution,
+      uploadMode: ((process.env.MINIMAX_UPLOAD_MODE?.trim().toLowerCase() || "auto") as MiniMaxUploadMode),
+      pollIntervalMs: Number(process.env.MINIMAX_POLL_INTERVAL_MS || 8000),
+      timeoutMs: Number(process.env.MINIMAX_TIMEOUT_MS || 900000),
+    },
     replicate: {
       apiToken: process.env.REPLICATE_API_TOKEN?.trim() || "",
       model: (process.env.REPLICATE_MODEL?.trim() || "h3-lite") as ReplicateModelKey,

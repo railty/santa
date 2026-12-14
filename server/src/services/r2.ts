@@ -14,6 +14,31 @@ const r2Client: S3Client | null = config.r2.enabled
     })
   : null;
 
+export async function uploadAssetToR2(params: {
+  localFilePath: string;
+  r2Key: string;
+  contentType: string;
+}): Promise<{ r2Key: string; url: string }> {
+  if (!r2Client) {
+    throw new Error("Cloudflare R2 is not configured (missing R2_* env vars)");
+  }
+
+  const body = fs.createReadStream(params.localFilePath);
+
+  await r2Client.send(
+    new PutObjectCommand({
+      Bucket: config.r2.bucket,
+      Key: params.r2Key,
+      Body: body,
+      ContentType: params.contentType,
+      CacheControl: "public, max-age=604800",
+    }),
+  );
+
+  const url = await resolveR2VideoUrl(params.r2Key);
+  return { r2Key: params.r2Key, url };
+}
+
 export async function uploadVideoToR2(params: {
   localFilePath: string;
   r2Key: string;

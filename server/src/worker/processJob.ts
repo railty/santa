@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { config } from "../config.js";
+import { config, type QueueTargetProvider, type VideoProviderName } from "../config.js";
 import {
   claimNextSupabaseJob,
   listFailedReadyEmailJobs,
@@ -315,18 +315,18 @@ export interface WorkerLoopHandle {
  */
 export function startSupabaseWorkerLoop(options?: {
   workerId?: string;
-  providers?: Array<"any" | "comfyui" | "replicate">;
+  providers?: QueueTargetProvider[];
   pollIntervalMs?: number;
   once?: boolean;
   drain?: boolean;
   onIdleExit?: () => void;
 }): WorkerLoopHandle {
   const provider = getVideoProvider();
-  const providerName = (provider.name === "comfyui" ? "comfyui" : "replicate") as
-    | "comfyui"
-    | "replicate";
+  const providerName = (
+    provider.name === "comfyui" || provider.name === "minimax" ? provider.name : "replicate"
+  ) as VideoProviderName;
   const workerId = options?.workerId || `${os.hostname()}-${providerName}-${process.pid}`;
-  const providers: Array<"any" | "comfyui" | "replicate"> = options?.providers || [
+  const providers: QueueTargetProvider[] = options?.providers || [
     "any",
     providerName,
   ];

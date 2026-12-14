@@ -1,4 +1,4 @@
-import { config } from "../config.js";
+import { config, type QueueTargetProvider } from "../config.js";
 import { resolveR2VideoUrl } from "../services/r2.js";
 import { supabaseAdmin } from "../services/supabase.js";
 import type { JobStatus, VideoJob } from "./jobStore.js";
@@ -16,7 +16,7 @@ export interface SantaVideoJobRow {
   id: string;
   user_id: string;
   notify_email: string;
-  provider: "any" | "comfyui" | "replicate";
+  provider: QueueTargetProvider;
   status: DbJobStatus;
   stage: string;
   progress: number;
@@ -147,7 +147,7 @@ export async function enqueueSupabaseJob(params: {
   childName: string;
   lines: string[];
   durationMode: "15s" | "30s";
-  provider?: "any" | "comfyui" | "replicate";
+  provider?: QueueTargetProvider;
 }): Promise<SantaVideoJobRow> {
   const client = requireAdmin();
   const payload: SantaVideoJobPayload = {
@@ -245,7 +245,7 @@ export async function updateSupabaseJob(
 
 export async function claimNextSupabaseJob(
   workerId: string,
-  providers: Array<"any" | "comfyui" | "replicate"> = ["any", "comfyui", "replicate"],
+  providers: QueueTargetProvider[] = ["any", "minimax", "comfyui", "replicate"],
 ): Promise<SantaVideoJobRow | null> {
   const client = requireAdmin();
   const { data, error } = await client.rpc("santa_claim_next_video_job", {
@@ -345,7 +345,7 @@ export async function enqueueSupabaseJobWithCredit(params: {
   childName: string;
   lines: string[];
   durationMode: "15s" | "30s";
-  provider?: "any" | "comfyui" | "replicate";
+  provider?: QueueTargetProvider;
 }): Promise<EnqueueWithCreditResult> {
   const client = requireAdmin();
   const payload: SantaVideoJobPayload = {
