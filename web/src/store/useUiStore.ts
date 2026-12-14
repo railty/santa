@@ -1,10 +1,31 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import {
+  buildVideoPath,
+  CHATS_BASE_PATH,
+  getCurrentRoute,
+  navigateTo,
+  SETTINGS_PATH,
+} from "../lib/router";
 import type { DurationMode } from "../types";
 
 export type AppSection = "chats" | "videos" | "settings";
 export type ThemeMode = "dark" | "light";
 export type FontSizeMode = "small" | "middle" | "large";
+
+export interface RouteSyncOptions {
+  syncUrl?: boolean;
+  replace?: boolean;
+}
+
+const initialRoute = getCurrentRoute();
+const initialSection: AppSection =
+  initialRoute.kind === "videos"
+    ? "videos"
+    : initialRoute.kind === "settings"
+      ? "settings"
+      : "chats";
+const initialSelectedVideoId = initialRoute.kind === "videos" ? initialRoute.jobId : null;
 
 function applyThemeToDocument(theme: ThemeMode) {
   if (typeof document === "undefined") return;
@@ -30,11 +51,11 @@ interface UiState {
   toggleTheme: () => void;
   setFontSize: (fontSize: FontSizeMode) => void;
   setDefaultDurationMode: (mode: DurationMode) => void;
-  setActiveSection: (section: AppSection) => void;
+  setActiveSection: (section: AppSection, options?: RouteSyncOptions) => void;
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean) => void;
   setMobileDrawerOpen: (open: boolean) => void;
-  selectVideo: (jobId: string | null) => void;
+  selectVideo: (jobId: string | null, options?: RouteSyncOptions) => void;
   openSupportModal: () => void;
   closeSupportModal: () => void;
 }
@@ -45,10 +66,10 @@ export const useUiStore = create<UiState>()(
       theme: "dark",
       fontSize: "middle",
       defaultDurationMode: "15s",
-      activeSection: "chats",
+      activeSection: initialSection,
       sidebarOpen: true,
       mobileDrawerOpen: false,
-      selectedVideoId: null,
+      selectedVideoId: initialSelectedVideoId,
       supportModalOpen: false,
 
       setTheme: (theme) => {
@@ -69,7 +90,17 @@ export const useUiStore = create<UiState>()(
 
       setDefaultDurationMode: (defaultDurationMode) => set({ defaultDurationMode }),
 
-      setActiveSection: (activeSection) => set({ activeSection }),
+      setActiveSection: (activeSection, options) => {
+        set({ activeSection });
+        if (options?.syncUrl === false) return;
+        if (activeSection === "settings") {
+          navigateTo(SETTINGS_PATH, { replace: options?.replace });
+        } else if (activeSection === "videos") {
+          navigateTo(buildVideoPath(get().selectedVideoId), { replace: options?.replace });
+        } else {
+          navigateTo(CHATS_BASE_PATH, { replace: options?.replace });
+        }
+      },
 
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
 
@@ -77,7 +108,13 @@ export const useUiStore = create<UiState>()(
 
       setMobileDrawerOpen: (mobileDrawerOpen) => set({ mobileDrawerOpen }),
 
-      selectVideo: (selectedVideoId) => set({ selectedVideoId }),
+      selectVideo: (selectedVideoId, options) => {
+        set({ selectedVideoId });
+        if (options?.syncUrl === false) return;
+        if (get().activeSection === "videos") {
+          navigateTo(buildVideoPath(selectedVideoId), { replace: options?.replace });
+        }
+      },
 
       openSupportModal: () => set({ supportModalOpen: true }),
 

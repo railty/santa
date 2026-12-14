@@ -10,8 +10,17 @@ import { NavRail } from "./components/NavRail";
 import { SettingsPage } from "./components/SettingsPage";
 import { Sidebar } from "./components/Sidebar";
 import { SupportModal } from "./components/SupportModal";
+import { TermsPage } from "./components/TermsPage";
 import { VideoDetailPane } from "./components/VideoDetailPane";
 import { VideoWatchPage } from "./components/VideoWatchPage";
+import {
+  buildChatPath,
+  CHATS_BASE_PATH,
+  hasUrlAuthParams,
+  navigateTo,
+  useAppRoute,
+  type AppRoute,
+} from "./lib/router";
 import { useAuthStore } from "./store/useAuthStore";
 import { useChatStore } from "./store/useChatStore";
 import { useCreditsStore } from "./store/useCreditsStore";
@@ -20,19 +29,12 @@ import { useVideosStore } from "./store/useVideosStore";
 
 const AdminPage = lazy(() => import("./components/AdminPage"));
 
-function isAdminPath(): boolean {
-  if (typeof window === "undefined") return false;
-  return /^\/claus(?:\/.*)?$/.test(window.location.pathname);
-}
-
-function extractWatchJobId(): string | null {
-  if (typeof window === "undefined") return null;
-  const match = window.location.pathname.match(/^\/video\/([^/]+)\/?$/);
-  return match ? decodeURIComponent(match[1]) : null;
-}
+type WorkshopRoute = Extract<AppRoute, { kind: "chats" | "videos" | "settings" }>;
 
 export function App() {
-  if (isAdminPath()) {
+  const route = useAppRoute();
+
+  if (route.kind === "admin") {
     return (
       <Suspense
         fallback={
@@ -46,16 +48,24 @@ export function App() {
     );
   }
 
-  const watchJobId = extractWatchJobId();
-  if (watchJobId) {
-    return <VideoWatchPage jobId={watchJobId} />;
+  if (route.kind === "terms") {
+    return <TermsPage />;
   }
 
-  return <WorkshopApp />;
+  if (route.kind === "watch") {
+    return <VideoWatchPage jobId={route.jobId} />;
+  }
+
+  return <WorkshopApp route={route} />;
 }
 
-function WorkshopApp() {
+function WorkshopApp({ route }: { route: WorkshopRoute }) {
   const messages = useChatStore((s) => s.messages);
+  const activeConversationId = useChatStore((s) => s.activeConversationId);
+  const conversations = useChatStore((s) => s.conversations);
+  const conversationsLoaded = useChatStore((s) => s.conversationsLoaded);
+  const selectConversation = useChatStore((s) => s.selectConversation);
+  const resetChat = useChatStore((s) => s.resetChat);
   const isDrafting = useChatStore((s) => s.isDrafting);
   const error = useChatStore((s) => s.error);
   const clearError = useChatStore((s) => s.clearError);
@@ -78,11 +88,96 @@ function WorkshopApp() {
   const hasLoadedJobs = useVideosStore((s) => s.hasLoaded);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const prevRouteRef = useRef<WorkshopRoute | null>(null);
 
   useEffect(() => {
     void loadConfig();
     void initAuth();
   }, [loadConfig, initAuth]);
+
+  // Keep UI section & selected video synchronized with browser URL (initial load & Back/Forward).
+  useEffect(() => {
+    const ui = useUiStore.getState();
+    if (route.kind === "settings") {
+      if (ui.activeSection !== "settings") {
+        ui.setActiveSection("settings", { syncUrl: false });
+      }
+      return;
+    }
+    if (route.kind === "videos") {
+      if (ui.activeSection !== "videos") {
+        ui.setActiveSection("videos", { syncUrl: false });
+      }
+      if (route.jobId && ui.selectedVideoId !== route.jobId) {
+        ui.selectVideo(route.jobId, { syncUrl: false });
+      }
+      return;
+    }
+    if (ui.activeSection !== "chats") {
+      ui.setActiveSection("chats", { syncUrl: false });
+    }
+  }, [route]);
+
+  // Keep /chats/:conversationId synchronized with the active conversation.
+  useEffect(() => {
+    const prevRoute = prevRouteRef.current;
+    prevRouteRef.current = route;
+
+    if (route.kind !== "chats") return;
+    if (!authInitialized) return;
+    if (authEnabled && !conversationsLoaded) return;
+
+    const hasUserMsgs = messages.some((m) => m.role === "user");
+
+    if (route.conversationId) {
+      if (route.conversationId === activeConversationId && hasUserMsgs) {
+        return;
+      }
+
+      const { isDrafting: draftingNow, activeJobId: jobNow } = useChatStore.getState();
+      if (draftingNow || jobNow) return;
+
+      let cancelled = false;
+      void selectConversation(route.conversationId, { syncUrl: false }).then((loaded) => {
+        if (cancelled || loaded) return;
+        const latest = useChatStore.getState();
+        if (latest.isDrafting || latest.activeJobId) return;
+        // Conversation not found or belongs to another account — fall back cleanly to /chats.
+        resetChat(undefined, { syncUrl: false });
+        navigateTo(CHATS_BASE_PATH, { replace: true });
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    // User navigated via Back/Forward from /chats/:id to a fresh /chats history entry.
+    if (prevRoute?.kind === "chats" && prevRoute.conversationId && hasUserMsgs) {
+      const { isDrafting: draftingNow, activeJobId: jobNow } = useChatStore.getState();
+      if (!draftingNow && !jobNow) {
+        resetChat(undefined, { syncUrl: false });
+      }
+      return;
+    }
+
+    // If an active saved conversation is already loaded (e.g. switching back to Chats tab or
+    // reloading root with an existing chat), reflect its ID in the URL unless OAuth params exist.
+    const isSavedConversation =
+      hasUserMsgs || conversations.some((c) => c.id === activeConversationId);
+    if (isSavedConversation && !hasUrlAuthParams()) {
+      navigateTo(buildChatPath(activeConversationId), { replace: true });
+    }
+  }, [
+    route,
+    authInitialized,
+    authEnabled,
+    conversationsLoaded,
+    activeConversationId,
+    conversations,
+    messages,
+    selectConversation,
+    resetChat,
+  ]);
 
   // Load chat history & credit balance for the active Supabase user (both guests & signed-in users).
   useEffect(() => {

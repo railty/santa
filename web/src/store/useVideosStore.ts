@@ -29,9 +29,9 @@ export const useVideosStore = create<VideosState>((set, get) => ({
       const ui = useUiStore.getState();
       const stillExists = list.some((j) => j.id === ui.selectedVideoId);
       if ((!ui.selectedVideoId || !stillExists) && list.length > 0) {
-        ui.selectVideo(list[0].id);
+        ui.selectVideo(list[0].id, { replace: true });
       } else if (list.length === 0) {
-        ui.selectVideo(null);
+        ui.selectVideo(null, { replace: true });
       }
     } catch (err) {
       set({
@@ -55,6 +55,6 @@ export const useVideosStore = create<VideosState>((set, get) => ({
 
   clearJobs: () => {
     set({ jobs: [], loading: false, error: null, hasLoaded: false });
-    useUiStore.getState().selectVideo(null);
+    useUiStore.getState().selectVideo(null, { replace: true });
   },
 }));

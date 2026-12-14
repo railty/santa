@@ -14,6 +14,7 @@ import {
   renameConversation,
   upsertConversation,
 } from "../api/conversations";
+import { buildChatPath, CHATS_BASE_PATH, navigateTo } from "../lib/router";
 import type {
   ChatMessageItem,
   ConversationSummary,
@@ -23,7 +24,7 @@ import type {
   VideoJob,
 } from "../types";
 import { useCreditsStore } from "./useCreditsStore";
-import { useUiStore } from "./useUiStore";
+import { useUiStore, type RouteSyncOptions } from "./useUiStore";
 import { useVideosStore } from "./useVideosStore";
 
 const WELCOME_MESSAGE: ChatMessageItem = {
@@ -157,7 +158,7 @@ interface ChatState {
   loadConfig: () => Promise<void>;
   syncForUser: (userId: string | null) => Promise<void>;
   loadConversations: () => Promise<void>;
-  selectConversation: (id: string) => Promise<void>;
+  selectConversation: (id: string, options?: RouteSyncOptions) => Promise<boolean>;
   deleteConversationById: (id: string) => Promise<void>;
   renameConversationById: (id: string, title: string) => Promise<void>;
 
@@ -167,7 +168,7 @@ interface ChatState {
   undoToMessage: (messageId: string) => void;
   generateVideo: (script: SantaScriptDraft) => Promise<void>;
   clearError: () => void;
-  resetChat: (mode?: DurationMode) => void;
+  resetChat: (mode?: DurationMode, options?: RouteSyncOptions) => void;
 }
 
 export const useChatStore = create<ChatState>()(
@@ -279,6 +280,9 @@ export const useChatStore = create<ChatState>()(
               conversations: [],
               conversationsLoaded: false,
             });
+            if (useUiStore.getState().activeSection === "chats") {
+              navigateTo(CHATS_BASE_PATH, { replace: true });
+            }
           } else if (prevOwner !== userId) {
             set({ ownerUserId: userId });
           }
@@ -334,11 +338,14 @@ export const useChatStore = create<ChatState>()(
           }
         },
 
-        selectConversation: async (id) => {
+        selectConversation: async (id, options) => {
           const state = get();
-          if (state.activeJobId || state.isDrafting) return;
+          if (state.activeJobId || state.isDrafting) return false;
           if (id === state.activeConversationId && hasUserMessages(state.messages)) {
-            return;
+            if (options?.syncUrl !== false && useUiStore.getState().activeSection === "chats") {
+              navigateTo(buildChatPath(id), { replace: options?.replace });
+            }
+            return true;
           }
 
           set({ loadingConversationId: id, error: null });
@@ -346,7 +353,7 @@ export const useChatStore = create<ChatState>()(
             const record = await getConversation(id);
             if (!record) {
               set({ loadingConversationId: null });
-              return;
+              return false;
             }
             const loadedMessages =
               record.messages.length > 0 ? record.messages : [createFreshWelcome()];
@@ -360,11 +367,16 @@ export const useChatStore = create<ChatState>()(
               activeJobId: null,
               error: null,
             });
+            if (options?.syncUrl !== false && useUiStore.getState().activeSection === "chats") {
+              navigateTo(buildChatPath(record.id), { replace: options?.replace });
+            }
+            return true;
           } catch (err) {
             set({
               loadingConversationId: null,
               error: err instanceof Error ? err.message : "Failed to open conversation",
             });
+            return false;
           }
         },
 
@@ -386,6 +398,9 @@ export const useChatStore = create<ChatState>()(
                 }
               : {}),
           }));
+          if (isDeletingActive && useUiStore.getState().activeSection === "chats") {
+            navigateTo(CHATS_BASE_PATH, { replace: true });
+          }
 
           try {
             await deleteConversation(id);
@@ -429,7 +444,7 @@ export const useChatStore = create<ChatState>()(
 
         clearError: () => set({ error: null }),
 
-        resetChat: (mode) =>
+        resetChat: (mode, options) => {
           set({
             activeConversationId: generateUuid(),
             messages: [createFreshWelcome()],
@@ -437,7 +452,11 @@ export const useChatStore = create<ChatState>()(
             isDrafting: false,
             activeJobId: null,
             error: null,
-          }),
+          });
+          if (options?.syncUrl !== false && useUiStore.getState().activeSection === "chats") {
+            navigateTo(CHATS_BASE_PATH, { replace: options?.replace });
+          }
+        },
 
         sendMessage: async (rawText) => {
           const text = rawText.trim();
@@ -461,6 +480,10 @@ export const useChatStore = create<ChatState>()(
             isDrafting: true,
             error: null,
           });
+
+          if (useUiStore.getState().activeSection === "chats") {
+            navigateTo(buildChatPath(convId), { replace: true });
+          }
 
           // Persist immediately so the conversation appears in the sidebar right away
           void persistActiveConversation({ id: convId, messages: nextMessages });
