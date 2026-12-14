@@ -83,8 +83,8 @@ export class ReplicateVideoProvider implements VideoProvider {
 
     const replicate = new Replicate({ auth: config.video.replicate.apiToken });
 
-    input.onProgress("Uploading Santa portrait & voice references to Replicate...", 15);
-    const { portraitPath, voicePath, mrsClausPath } = await ensureMiniMaxRefs();
+    input.onProgress("Uploading Santa scene portrait & voice references to Replicate...", 15);
+    const { scene, portraitPath, voicePath, cameoPath } = await ensureMiniMaxRefs(input.sceneId);
 
     const uploadFile = async (localPath: string) => {
       const blob = new Blob([fs.readFileSync(localPath)], { type: guessMimeType(localPath) });
@@ -92,13 +92,13 @@ export class ReplicateVideoProvider implements VideoProvider {
       return created.urls.get;
     };
 
-    const [portraitUrl, voiceUrl, mrsClausUrl] = await Promise.all([
+    const [portraitUrl, voiceUrl, cameoUrl] = await Promise.all([
       uploadFile(portraitPath),
       uploadFile(voicePath),
-      mrsClausPath ? uploadFile(mrsClausPath) : Promise.resolve(null),
+      cameoPath ? uploadFile(cameoPath) : Promise.resolve(null),
     ]);
 
-    const clipsSpec = buildMiniMaxClips(input.lines, input.durationMode, Boolean(mrsClausUrl));
+    const clipsSpec = buildMiniMaxClips(input.lines, input.durationMode, Boolean(cameoUrl), scene);
     fs.mkdirSync(input.workDir, { recursive: true });
 
     const renderedPaths: string[] = [];
@@ -109,13 +109,13 @@ export class ReplicateVideoProvider implements VideoProvider {
       const clipNum = i + 1;
       const baseProgress = 25 + Math.round((i / clipsSpec.length) * 55);
       input.onProgress(
-        `Rendering Santa Clip ${clipNum}/${clipsSpec.length} (${clip.duration}s @ ${resolution}) on ${spec.slug}...`,
+        `Rendering ${scene.shortLabel} Clip ${clipNum}/${clipsSpec.length} (${clip.duration}s @ ${resolution}) on ${spec.slug}...`,
         baseProgress,
       );
 
       const refImages = prevLastFrameUrl ? [prevLastFrameUrl, portraitUrl] : [portraitUrl];
-      if (clip.includeMrsClaus && mrsClausUrl) {
-        refImages.push(mrsClausUrl);
+      if (clip.includeCameo && cameoUrl) {
+        refImages.push(cameoUrl);
       }
       const payload: Record<string, unknown> = {
         prompt: clip.prompt,

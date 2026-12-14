@@ -1,0 +1,155 @@
+{
+  "defaultSceneId": "fireplace_cabin",
+  "scenes": [
+    {
+      "id": "fireplace_cabin",
+      "title": "Cozy Fireplace Cabin",
+      "shortLabel": "Fireplace Cabin",
+      "description": "Santa by the crackling stone fireplace & Christmas tree, with a Mrs. Claus wave and Rudolph & Elves starry outro.",
+      "thumbnail": "/scenes/fireplace_cabin.jpg",
+      "portraitFile": "assets/scenes/fireplace_cabin.png",
+      "outroFile": "assets/outros/fireplace_cabin_outro.mp4",
+      "cameo": {
+        "character": "mrs_claus",
+        "refFile": "deploy/cast_refs/mrs_claus.jpg",
+        "beat15s": "Partway through the shot, Mrs. Claus from reference image 2 walks by warmly in the background, steps up briefly beside Santa's armchair, smiles and waves warmly to the camera, then steps softly aside.",
+        "beat30s": "Midway through, Mrs. Claus from reference image 3 walks by in the background, steps up beside Santa's armchair, and waves warmly to the camera with a cheerful smile while Santa keeps speaking.",
+        "beatComfy": "Midway through, Mrs. Claus from <Picture 2> walks by in the background, steps up beside Santa's armchair, and waves warmly to the camera with a cheerful smile."
+      },
+      "setting": {
+        "cameraAndRoom": "Locked steady tripod camera in Santa's cozy warm-lit timber cabin with crackling stone fireplace and glowing Christmas tree behind him.",
+        "santaAction15s": "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit, holding Nice List scroll) looks warmly into the camera with a joyful smile, natural hand gestures, friendly wave at the end, and precise lip-sync.",
+        "santaAction30sPart1": "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit, holding Nice List scroll) looks warmly into the camera with a joyful smile, natural gestures, and precise lip-sync.",
+        "santaContinuation": "seated in the exact same cozy warm-lit fireplace cabin with zero scene change, smooth natural gestures, warm chuckle, friendly wave at the end, and precise lip-sync.",
+        "comfyRoomShort": "seated in his cozy fireplace cabin",
+        "ambient": "Soft fireplace crackle in the background.",
+        "ambientEnding": "Soft fireplace crackle and gentle chimes in the background."
+      }
+    },
+    {
+      "id": "toy_workshop",
+      "title": "Busy Toy Workshop",
+      "shortLabel": "Toy Workshop",
+      "description": "Santa at his wooden workbench with toy trains & teddy bears, a cheerful elf carrying gifts, and a sparkling workshop outro.",
+      "thumbnail": "/scenes/toy_workshop.jpg",
+      "portraitFile": "assets/scenes/toy_workshop.png",
+      "outroFile": "assets/outros/toy_workshop_outro.mp4",
+      "cameo": {
+        "character": "elf_1",
+        "refFile": "deploy/cast_refs/elf_1.jpg",
+        "beat15s": "Partway through the shot, the cheerful Christmas elf from reference image 2 walks along the wooden walkway behind Santa carrying a small stack of ribbon-wrapped presents, smiles brightly and waves warmly to the camera, then walks softly out of frame.",
+        "beat30s": "Midway through, the cheerful Christmas elf from reference image 3 walks along the wooden walkway behind Santa carrying ribbon-wrapped presents, pauses briefly to smile and wave warmly to the camera while Santa keeps speaking.",
+        "beatComfy": "Midway through, the cheerful Christmas elf from <Picture 2> walks along the wooden walkway behind Santa carrying wrapped presents, smiles and waves warmly to the camera."
+      },
+      "setting": {
+        "cameraAndRoom": "Locked steady tripod camera in Santa's warm timber toy workshop with wooden toy trains, teddy bears, and wrapped gifts on the workbench and fairy-lit toy shelves behind him.",
+        "santaAction15s": "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit) leans warmly behind his wooden workbench, looks into the camera with a joyful smile, natural hand gestures, friendly wave at the end, and precise lip-sync.",
+        "santaAction30sPart1": "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit) leans warmly behind his wooden workbench, looks into the camera with a joyful smile, natural gestures, and precise lip-sync.",
+        "santaContinuation": "at the exact same warm-lit wooden toy workbench with zero scene change, smooth natural gestures, warm chuckle, friendly wave at the end, and precise lip-sync.",
+        "comfyRoomShort": "at his cozy timber toy workbench",
+        "ambient": "Warm cozy workshop ambience and faint jingle bells in the background.",
+        "ambientEnding": "Warm cozy workshop ambience and gentle holiday chimes in the background."
+      }
+    },
+    {
+      "id": "reindeer_stable",
+      "title": "Reindeer Stable & Sleigh",
+      "shortLabel": "Sleigh Barn",
+      "description": "Santa beside his red-and-gold sleigh in the lantern-lit barn, Rudolph peeking in, and a sleigh takeoff into the snowy sky.",
+      "thumbnail": "/scenes/reindeer_stable.jpg",
+      "portraitFile": "assets/scenes/reindeer_stable.png",
+      "outroFile": "assets/outros/reindeer_stable_outro.mp4",
+      "cameo": {
+        "character": "rudolph",
+        "refFile": "deploy/cast_refs/rudolph.jpg",
+        "beat15s": "Partway through the shot, Rudolph the reindeer from reference image 2 (with his softly glowing red nose) leans his head gently into frame from the stall beside Santa, blinks warmly toward the camera with a friendly nod, then settles softly back.",
+        "beat30s": "Midway through, Rudolph the reindeer from reference image 3 (with his softly glowing red nose) pokes his head warmly into frame beside Santa's shoulder and nods playfully toward the camera while Santa keeps speaking.",
+        "beatComfy": "Midway through, Rudolph the reindeer from <Picture 2> (with his softly glowing red nose) leans his head warmly into frame beside Santa and nods toward the camera."
+      },
+      "setting": {
+        "cameraAndRoom": "Locked steady tripod camera in Santa's warm lantern-lit timber reindeer stable beside the ornate red-and-gold sleigh filled with presents, with gentle snow falling outside the open barn doorway.",
+        "santaAction15s": "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit) stands warmly beside his sleigh, looks into the camera with a joyful smile, natural hand gestures, friendly wave at the end, and precise lip-sync.",
+        "santaAction30sPart1": "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit) stands warmly beside his sleigh, looks into the camera with a joyful smile, natural gestures, and precise lip-sync.",
+        "santaContinuation": "standing in the exact same lantern-lit reindeer stable beside the sleigh with zero scene change, smooth natural gestures, warm chuckle, friendly wave at the end, and precise lip-sync.",
+        "comfyRoomShort": "standing in his lantern-lit reindeer stable beside the sleigh",
+        "ambient": "Soft sleigh bells and gentle winter snowfall breeze in the background.",
+        "ambientEnding": "Soft sleigh bells and magical wintry chimes in the background."
+      }
+    },
+    {
+      "id": "cookie_kitchen",
+      "title": "Mrs. Claus's Cookie Kitchen",
+      "shortLabel": "Cookie Kitchen",
+      "description": "Santa at the North Pole kitchen table with a gingerbread house & candy canes, Mrs. Claus bringing cookies, and a snowy village outro.",
+      "thumbnail": "/scenes/cookie_kitchen.jpg",
+      "portraitFile": "assets/scenes/cookie_kitchen.png",
+      "outroFile": "assets/outros/cookie_kitchen_outro.mp4",
+      "cameo": {
+        "character": "mrs_claus",
+        "refFile": "deploy/cast_refs/mrs_claus.jpg",
+        "beat15s": "Partway through the shot, Mrs. Claus from reference image 2 walks warmly through the kitchen behind Santa holding a small tray of fresh cookies and cocoa, pauses briefly to smile and wave to the camera, then steps softly aside.",
+        "beat30s": "Midway through, Mrs. Claus from reference image 3 walks warmly up beside the kitchen table with a plate of fresh cookies, smiles brightly and waves to the camera while Santa keeps speaking.",
+        "beatComfy": "Midway through, Mrs. Claus from <Picture 2> walks warmly up in the kitchen behind Santa holding a plate of cookies, smiles and waves to the camera."
+      },
+      "setting": {
+        "cameraAndRoom": "Locked steady tripod camera in Mrs. Claus's cozy timber-and-brick North Pole kitchen with a gingerbread house and candy canes on the wooden table, glowing brick oven, hanging copper pots, and snowy window behind him.",
+        "santaAction15s": "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit) sits warmly at the rustic kitchen table, looks into the camera with a joyful smile, natural hand gestures, friendly wave at the end, and precise lip-sync.",
+        "santaAction30sPart1": "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit) sits warmly at the rustic kitchen table, looks into the camera with a joyful smile, natural gestures, and precise lip-sync.",
+        "santaContinuation": "seated at the exact same cozy North Pole kitchen table with zero scene change, smooth natural gestures, warm chuckle, friendly wave at the end, and precise lip-sync.",
+        "comfyRoomShort": "seated in the cozy North Pole cookie kitchen",
+        "ambient": "Soft brick-oven crackle and warm cozy kitchen ambience in the background.",
+        "ambientEnding": "Soft oven crackle and gentle festive chimes in the background."
+      }
+    },
+    {
+      "id": "mailroom_globe",
+      "title": "North Pole Mailroom & Globe",
+      "shortLabel": "Mailroom",
+      "description": "Santa surrounded by kids' letters and a glowing magic globe, an elf sorting mail, and golden starlight swirling around the globe.",
+      "thumbnail": "/scenes/mailroom_globe.jpg",
+      "portraitFile": "assets/scenes/mailroom_globe.png",
+      "outroFile": "assets/outros/mailroom_globe_outro.mp4",
+      "cameo": {
+        "character": "elf_2",
+        "refFile": "deploy/cast_refs/elf_2.jpg",
+        "beat15s": "Partway through the shot, the cheerful Christmas elf from reference image 2 walks along the mailroom aisle behind Santa holding a bundle of tied children's letters, pauses briefly to smile and wave warmly to the camera, then steps softly aside.",
+        "beat30s": "Midway through, the cheerful Christmas elf from reference image 3 steps along the mailroom cubbies behind Santa carrying a bundle of letters, smiles cheerfully and waves to the camera while Santa keeps speaking.",
+        "beatComfy": "Midway through, the cheerful Christmas elf from <Picture 2> walks past the mailroom cubbies behind Santa holding a bundle of letters, smiles and waves warmly to the camera."
+      },
+      "setting": {
+        "cameraAndRoom": "Locked steady tripod camera in Santa's warm North Pole mailroom study with overflowing wooden letter cubbies, brass desk lamps, red-ribbon letters, and an illuminated antique brass world globe on the desk beside him.",
+        "santaAction15s": "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit, holding a red-ribbon letter) sits warmly at his carved wooden desk, looks into the camera with a joyful smile, natural hand gestures, friendly wave at the end, and precise lip-sync.",
+        "santaAction30sPart1": "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit, holding a red-ribbon letter) sits warmly at his carved wooden desk, looks into the camera with a joyful smile, natural gestures, and precise lip-sync.",
+        "santaContinuation": "seated at the exact same North Pole mailroom desk beside the glowing globe with zero scene change, smooth natural gestures, warm chuckle, friendly wave at the end, and precise lip-sync.",
+        "comfyRoomShort": "seated at his North Pole mailroom desk beside the glowing globe",
+        "ambient": "Soft cozy study ambience and gentle parchment rustle in the background.",
+        "ambientEnding": "Soft magical celesta chimes and warm study ambience in the background."
+      }
+    },
+    {
+      "id": "northern_lights",
+      "title": "Northern Lights Snowy Porch",
+      "shortLabel": "Northern Lights",
+      "description": "Santa on a lantern-lit snowy porch under the shimmering Aurora Borealis, an elf ringing a jingle bell, and a sleigh-across-the-moon outro.",
+      "thumbnail": "/scenes/northern_lights.jpg",
+      "portraitFile": "assets/scenes/northern_lights.png",
+      "outroFile": "assets/outros/northern_lights_outro.mp4",
+      "cameo": {
+        "character": "elf_1",
+        "refFile": "deploy/cast_refs/elf_1.jpg",
+        "beat15s": "Partway through the shot, the cheerful Christmas elf from reference image 2 steps onto the snowy porch behind Santa beside the fairy-lit pine tree, rings a small brass jingle bell with a joyful smile and waves warmly to the camera, then steps softly aside.",
+        "beat30s": "Midway through, the cheerful Christmas elf from reference image 3 steps beside the fairy-lit pine tree on the snowy porch behind Santa, smiles warmly and waves to the camera while Santa keeps speaking.",
+        "beatComfy": "Midway through, the cheerful Christmas elf from <Picture 2> steps onto the snowy porch beside the fairy-lit pine tree behind Santa, smiles and waves warmly to the camera."
+      },
+      "setting": {
+        "cameraAndRoom": "Locked steady tripod camera on Santa's lantern-lit snowy North Pole timber porch at night, with a snow-frosted fairy-lit pine tree, gently falling snowflakes, and shimmering green-and-gold Aurora Borealis ribbons in the starry sky behind him.",
+        "santaAction15s": "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit) stands warmly on the lantern-lit snowy porch, looks into the camera with a joyful smile, natural hand gestures, friendly wave at the end, and precise lip-sync.",
+        "santaAction30sPart1": "Santa Claus from reference image 1 (lush white beard, gold spectacles, red velvet fur-trimmed suit) stands warmly on the lantern-lit snowy porch, looks into the camera with a joyful smile, natural gestures, and precise lip-sync.",
+        "santaContinuation": "standing on the exact same lantern-lit snowy porch under the Northern Lights with zero scene change, smooth natural gestures, warm chuckle, friendly wave at the end, and precise lip-sync.",
+        "comfyRoomShort": "standing on his lantern-lit snowy porch under the Northern Lights",
+        "ambient": "Soft gentle winter snowfall breeze and distant sleigh bells in the background.",
+        "ambientEnding": "Gentle sleigh bells and magical wintry aurora chimes in the background."
+      }
+    }
+  ]
+}

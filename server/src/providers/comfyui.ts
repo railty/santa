@@ -3,6 +3,12 @@ import path from "node:path";
 import { config } from "../config.js";
 import { runFfmpeg } from "../postprocess/ffmpeg.js";
 import { loadPrompt } from "../prompts.js";
+import {
+  getSantaScene,
+  resolveSceneCameoPath,
+  resolveScenePortraitPath,
+  type SantaSceneSpec,
+} from "../scenes.js";
 import type { VideoGenerationInput, VideoGenerationResult, VideoProvider } from "./types.js";
 
 function slugify(text: string): string {
@@ -24,27 +30,37 @@ async function checkComfyServer(): Promise<boolean> {
   }
 }
 
-async function ensureComfyInputs(): Promise<{ hasMrsClaus: boolean }> {
-  const portraitDst = path.join(config.video.comfyui.inputDir, "santa_portrait.png");
-  const mrsClausDst = path.join(config.video.comfyui.inputDir, "mrs_claus.jpg");
+async function ensureComfyInputs(
+  scene: SantaSceneSpec,
+): Promise<{ portraitFilename: string; cameoFilename: string | null }> {
+  const portraitFilename = `santa_scene_${scene.id}.png`;
+  const portraitDst = path.join(config.video.comfyui.inputDir, portraitFilename);
   const refVidDst = path.join(config.video.comfyui.inputDir, "santa_ref_6s.mp4");
 
   fs.mkdirSync(config.video.comfyui.inputDir, { recursive: true });
 
+  const portraitSrc = resolveScenePortraitPath(scene);
+  if (!fs.existsSync(portraitSrc)) {
+    throw new Error(`Missing Santa portrait reference for scene "${scene.id}": ${portraitSrc}`);
+  }
   if (!fs.existsSync(portraitDst)) {
-    const src = config.assets.santaPortraitPath;
-    if (!fs.existsSync(src)) {
-      throw new Error(`Missing Santa portrait reference: ${src}`);
+    if (portraitSrc.toLowerCase().endsWith(".png")) {
+      fs.copyFileSync(portraitSrc, portraitDst);
+    } else {
+      await runFfmpeg(["-i", portraitSrc, portraitDst]);
     }
-    await runFfmpeg(["-i", src, portraitDst]);
   }
 
-  let hasMrsClaus = false;
-  if (config.video.enableMrsClausCameo) {
-    if (!fs.existsSync(mrsClausDst) && fs.existsSync(config.assets.mrsClausPortraitPath)) {
-      fs.copyFileSync(config.assets.mrsClausPortraitPath, mrsClausDst);
+  let cameoFilename: string | null = null;
+  const cameoSrc = resolveSceneCameoPath(scene);
+  if (cameoSrc && fs.existsSync(cameoSrc)) {
+    const ext = path.extname(cameoSrc) || ".jpg";
+    const fname = `santa_cameo_${scene.cameo.character}${ext}`;
+    const cameoDst = path.join(config.video.comfyui.inputDir, fname);
+    if (!fs.existsSync(cameoDst)) {
+      fs.copyFileSync(cameoSrc, cameoDst);
     }
-    hasMrsClaus = fs.existsSync(mrsClausDst);
+    cameoFilename = fname;
   }
 
   if (!fs.existsSync(refVidDst)) {
@@ -79,14 +95,16 @@ async function ensureComfyInputs(): Promise<{ hasMrsClaus: boolean }> {
     ]);
   }
 
-  return { hasMrsClaus };
+  return { portraitFilename, cameoFilename };
 }
 
 function buildComfyWorkflow(
   slug: string,
   lines: string[],
   durationMode: "15s" | "30s",
-  hasMrsClaus: boolean,
+  scene: SantaSceneSpec,
+  portraitFilename: string,
+  cameoFilename: string | null,
 ): Record<string, unknown> {
   const mode = config.video.comfyui.mode;
   const resolution = mode === "draft" ? "360P" : "480P";
@@ -179,9 +197,9 @@ function buildComfyWorkflow(
       _meta: { title: "Load Santa Portrait, Mrs. Claus & 6s Speaking Reference" },
       inputs: {
         media_state: JSON.stringify({
-          images: hasMrsClaus
-            ? [{ filename: "santa_portrait.png" }, { filename: "mrs_claus.jpg" }]
-            : [{ filename: "santa_portrait.png" }],
+          images: cameoFilename
+            ? [{ filename: portraitFilename }, { filename: cameoFilename }]
+            : [{ filename: portraitFilename }],
           audios: [],
           videos: [{ filename: "santa_ref_6s.mp4" }],
         }),
@@ -192,33 +210,37 @@ function buildComfyWorkflow(
 
   let prevNodeId: string | null = null;
   let nextId = 4;
-  // Place Mrs. Claus cameo in Segment 2 (of 2) for 15s mode, or Segment 3 (of 4, ~15-23s) for 30s mode
-  const mrsClausSegIdx = durationMode === "15s" ? 1 : 2;
+  // Place scene cameo in Segment 2 (of 2) for 15s mode, or Segment 3 (of 4, ~15-23s) for 30s mode
+  const cameoSegIdx = durationMode === "15s" ? 1 : 2;
 
   for (let i = 0; i < targetSegments.length; i++) {
     const seg = targetSegments[i];
     const nodeId = String(nextId++);
     const isFirst = i === 0;
     const isLast = i === targetSegments.length - 1;
-    const mrsClausBeat =
-      hasMrsClaus && i === mrsClausSegIdx
-        ? `${loadPrompt("mrs-claus-comfy.md", {}, { singleLine: true })} `
-        : "";
+    const cameoBeat = cameoFilename && i === cameoSegIdx ? `${scene.cameo.beatComfy} ` : "";
 
     const prompt = isFirst
-      ? loadPrompt("minimax-comfy-seg1.md", { spokenText: seg.text }, { singleLine: true })
+      ? loadPrompt(
+          "minimax-comfy-seg1.md",
+          {
+            cameraAndRoom: scene.setting.cameraAndRoom,
+            spokenText: seg.text,
+            ambient: scene.setting.ambient,
+          },
+          { singleLine: true },
+        )
       : loadPrompt(
           "minimax-comfy-seg-cont.md",
           {
+            comfyRoomShort: scene.setting.comfyRoomShort,
             endingAction: isLast
               ? "warm chuckle and friendly wave at the end with accurate lip-sync"
               : "smooth natural gestures and accurate lip-sync",
-            mrsClausBeat,
+            cameoBeat,
             speechVerb: isLast ? "finishes" : "says",
             spokenText: seg.text,
-            ambientEnding: isLast
-              ? "Soft fireplace crackle and gentle chimes."
-              : "Soft fireplace crackle continues.",
+            ambientEnding: isLast ? scene.setting.ambientEnding : scene.setting.ambient,
           },
           { singleLine: true },
         );
@@ -304,11 +326,19 @@ export class ComfyUIVideoProvider implements VideoProvider {
       );
     }
 
-    input.onProgress("Preparing Santa references for ComfyUI...", 15);
-    const { hasMrsClaus } = await ensureComfyInputs();
+    const scene = getSantaScene(input.sceneId);
+    input.onProgress(`Preparing ${scene.shortLabel} references for ComfyUI...`, 15);
+    const { portraitFilename, cameoFilename } = await ensureComfyInputs(scene);
 
     const slug = slugify(input.childName);
-    const workflow = buildComfyWorkflow(slug, input.lines, input.durationMode, hasMrsClaus);
+    const workflow = buildComfyWorkflow(
+      slug,
+      input.lines,
+      input.durationMode,
+      scene,
+      portraitFilename,
+      cameoFilename,
+    );
 
     input.onProgress("Submitting MiniMax H3 workflow to local ComfyUI...", 20);
     const submitRes = await fetch(`${config.video.comfyui.url}/prompt`, {

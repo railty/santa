@@ -15,10 +15,12 @@ import {
   upsertConversation,
 } from "../api/conversations";
 import { buildChatPath, CHATS_BASE_PATH, navigateTo } from "../lib/router";
+import { isValidSceneSelection } from "../lib/scenes";
 import type {
   ChatMessageItem,
   ConversationSummary,
   DurationMode,
+  SantaSceneSelection,
   SantaScriptDraft,
   ServerConfig,
   VideoJob,
@@ -150,6 +152,7 @@ interface ChatState {
 
   messages: ChatMessageItem[];
   durationMode: DurationMode;
+  selectedScene: SantaSceneSelection;
   isDrafting: boolean;
   activeJobId: string | null;
   serverConfig: ServerConfig | null;
@@ -163,6 +166,7 @@ interface ChatState {
   renameConversationById: (id: string, title: string) => Promise<void>;
 
   setDurationMode: (mode: DurationMode) => void;
+  setSelectedScene: (scene: SantaSceneSelection) => void;
   sendMessage: (text: string) => Promise<void>;
   updateScriptLines: (messageId: string, lines: string[], childName: string) => void;
   undoToMessage: (messageId: string) => void;
@@ -186,6 +190,7 @@ export const useChatStore = create<ChatState>()(
           : generateUuid();
         const msgs = override?.messages ?? state.messages;
         const durationMode = override?.durationMode ?? state.durationMode;
+        const selectedScene = state.selectedScene;
 
         if (!override?.allowEmpty && !hasUserMessages(msgs)) return;
 
@@ -208,6 +213,7 @@ export const useChatStore = create<ChatState>()(
             metadata: {
               ...(existing?.metadata ?? {}),
               durationMode,
+              sceneId: selectedScene,
               ...(childName ? { childName } : {}),
             },
           });
@@ -238,6 +244,7 @@ export const useChatStore = create<ChatState>()(
 
         messages: [WELCOME_MESSAGE],
         durationMode: useUiStore.getState().defaultDurationMode,
+        selectedScene: "random",
         isDrafting: false,
         activeJobId: null,
         serverConfig: null,
@@ -362,6 +369,9 @@ export const useChatStore = create<ChatState>()(
               messages: loadedMessages,
               durationMode:
                 record.metadata?.durationMode ?? useUiStore.getState().defaultDurationMode,
+              selectedScene: isValidSceneSelection(record.metadata?.sceneId)
+                ? record.metadata.sceneId
+                : "random",
               loadingConversationId: null,
               isDrafting: false,
               activeJobId: null,
@@ -392,6 +402,7 @@ export const useChatStore = create<ChatState>()(
                   activeConversationId: generateUuid(),
                   messages: [createFreshWelcome()],
                   durationMode: useUiStore.getState().defaultDurationMode,
+                  selectedScene: "random" as const,
                   isDrafting: false,
                   activeJobId: null,
                   error: null,
@@ -442,6 +453,13 @@ export const useChatStore = create<ChatState>()(
           set({ durationMode: mode });
         },
 
+        setSelectedScene: (scene) => {
+          set({ selectedScene: scene });
+          if (hasUserMessages(get().messages)) {
+            void persistActiveConversation();
+          }
+        },
+
         clearError: () => set({ error: null }),
 
         resetChat: (mode, options) => {
@@ -449,6 +467,7 @@ export const useChatStore = create<ChatState>()(
             activeConversationId: generateUuid(),
             messages: [createFreshWelcome()],
             durationMode: mode ?? useUiStore.getState().defaultDurationMode,
+            selectedScene: "random",
             isDrafting: false,
             activeJobId: null,
             error: null,
@@ -571,11 +590,13 @@ export const useChatStore = create<ChatState>()(
           const convId = get().activeConversationId;
 
           const effectiveDuration = script.durationMode ?? get().durationMode;
+          const effectiveScene = script.sceneId ?? get().selectedScene;
 
           try {
             const { job, balanceCents } = await startVideoGeneration({
               ...script,
               durationMode: effectiveDuration,
+              sceneId: effectiveScene,
             });
 
             if (typeof balanceCents === "number") {
@@ -666,6 +687,7 @@ export const useChatStore = create<ChatState>()(
         ownerUserId: state.ownerUserId,
         messages: state.messages,
         durationMode: state.durationMode,
+        selectedScene: state.selectedScene,
       }),
     },
   ),

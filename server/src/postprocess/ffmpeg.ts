@@ -86,12 +86,13 @@ export async function concatClips(
 export interface MasterOptions {
   addOutro?: boolean;
   addBgm?: boolean;
+  outroClipPath?: string | null;
 }
 
 /**
  * Post-process Santa raw MP4:
  * - Scales to phone-ready 720x1280 @ 24fps (lanczos + subtle unsharp)
- * - Optionally crossfades the reusable 720p Rudolph & Elves window outro
+ * - Optionally crossfades the scene's reusable outro clip
  * - Optionally mixes Christmas celesta BGM with dynamic swell on outro
  * - Exports H.264/AAC MP4 with +faststart for instant web playback
  */
@@ -103,8 +104,10 @@ export async function masterVideo(
   fs.mkdirSync(path.dirname(outMp4), { recursive: true });
 
   const santaDur = await probeDuration(santaMp4);
+  const resolvedOutroPath = options.outroClipPath || config.postprocess.outroClipPath;
   const addOutro = (options.addOutro ?? config.postprocess.enableOutro) &&
-    fs.existsSync(config.postprocess.outroClipPath);
+    Boolean(resolvedOutroPath) &&
+    fs.existsSync(resolvedOutroPath);
   const addBgm = (options.addBgm ?? config.postprocess.enableBgm) &&
     fs.existsSync(config.postprocess.bgmFilePath);
 
@@ -116,13 +119,13 @@ export async function masterVideo(
   let swellStart = 0;
 
   if (addOutro) {
-    const outroDur = await probeDuration(config.postprocess.outroClipPath);
+    const outroDur = await probeDuration(resolvedOutroPath);
     const xfade = 0.5;
     const offset = Number(Math.max(0.1, santaDur - xfade).toFixed(3));
     totalDur = Number((santaDur + outroDur - xfade).toFixed(3));
     fadeStart = Number(Math.max(0.5, totalDur - 1.8).toFixed(3));
 
-    inputs.push("-i", santaMp4, "-i", config.postprocess.outroClipPath);
+    inputs.push("-i", santaMp4, "-i", resolvedOutroPath);
     vChain =
       "[0:v]scale=720:1280:flags=lanczos,unsharp=5:5:0.4:5:5:0.0,fps=24,format=yuv420p,settb=AVTB[v0];" +
       "[1:v]scale=720:1280:flags=lanczos,fps=24,format=yuv420p,settb=AVTB[v1];" +

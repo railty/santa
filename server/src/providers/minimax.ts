@@ -262,18 +262,18 @@ export class MiniMaxVideoProvider implements VideoProvider {
       throw new Error("Missing MINIMAX_API_KEY in .env");
     }
 
-    input.onProgress("Uploading Santa portrait & voice references to MiniMax...", 15);
-    const { portraitPath, voicePath, mrsClausPath } = await ensureMiniMaxRefs();
+    input.onProgress("Uploading Santa scene portrait & voice references to MiniMax...", 15);
+    const { scene, portraitPath, voicePath, cameoPath } = await ensureMiniMaxRefs(input.sceneId);
 
-    const [portraitRef, voiceRef, mrsClausRef] = await Promise.all([
-      uploadRefFile(baseUrl, apiKey, portraitPath, input.jobId, "santa_portrait"),
+    const [portraitRef, voiceRef, cameoRef] = await Promise.all([
+      uploadRefFile(baseUrl, apiKey, portraitPath, input.jobId, `santa_${scene.id}`),
       uploadRefFile(baseUrl, apiKey, voicePath, input.jobId, "santa_voice"),
-      mrsClausPath
-        ? uploadRefFile(baseUrl, apiKey, mrsClausPath, input.jobId, "mrs_claus")
+      cameoPath
+        ? uploadRefFile(baseUrl, apiKey, cameoPath, input.jobId, scene.cameo.character)
         : Promise.resolve(null),
     ]);
 
-    const clipsSpec = buildMiniMaxClips(input.lines, input.durationMode, Boolean(mrsClausRef));
+    const clipsSpec = buildMiniMaxClips(input.lines, input.durationMode, Boolean(cameoRef), scene);
     fs.mkdirSync(input.workDir, { recursive: true });
 
     const renderedPaths: string[] = [];
@@ -286,7 +286,7 @@ export class MiniMaxVideoProvider implements VideoProvider {
       const spanProgress = Math.round(55 / clipsSpec.length);
 
       input.onProgress(
-        `Submitting Santa Clip ${clipNum}/${clipsSpec.length} (${clip.duration}s @ ${resolution}) to ${model}...`,
+        `Submitting ${scene.shortLabel} Clip ${clipNum}/${clipsSpec.length} (${clip.duration}s @ ${resolution}) to ${model}...`,
         baseProgress,
       );
 
@@ -297,8 +297,8 @@ export class MiniMaxVideoProvider implements VideoProvider {
       // Note: MiniMax v2 forbids combining role="first_frame" with role="reference_audio",
       // so Clip 2 passes Clip 1's last frame as role="reference_image" alongside Santa's portrait.
       const refImages = prevLastFrameRef ? [prevLastFrameRef, portraitRef] : [portraitRef];
-      if (clip.includeMrsClaus && mrsClausRef) {
-        refImages.push(mrsClausRef);
+      if (clip.includeCameo && cameoRef) {
+        refImages.push(cameoRef);
       }
 
       for (const imgUrl of refImages) {

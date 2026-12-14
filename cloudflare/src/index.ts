@@ -1,5 +1,6 @@
 import serverPkg from "../../server/package.json";
 import santaScriptPromptTemplate from "../../prompts/llm-santa-script.md";
+import scenesConfig from "../../prompts/scenes.json";
 import { handleAdminRequest } from "./admin";
 import {
   handleSupportConfig,
@@ -19,6 +20,20 @@ interface WorkerEnv extends Env {
 type DurationMode = "15s" | "30s";
 type DbJobStatus = "queued" | "processing" | "uploading" | "completed" | "failed";
 
+const VALID_SCENE_IDS = scenesConfig.scenes.map((s) => s.id);
+const DEFAULT_SCENE_ID = scenesConfig.defaultSceneId || VALID_SCENE_IDS[0] || "fireplace_cabin";
+
+function resolveSceneId(requested?: unknown): string {
+  if (typeof requested === "string" && VALID_SCENE_IDS.includes(requested)) {
+    return requested;
+  }
+  if (!requested || requested === "random") {
+    const idx = Math.floor(Math.random() * VALID_SCENE_IDS.length);
+    return VALID_SCENE_IDS[idx] || DEFAULT_SCENE_ID;
+  }
+  return DEFAULT_SCENE_ID;
+}
+
 interface SantaVideoJobRow {
   id: string;
   user_id: string;
@@ -29,6 +44,7 @@ interface SantaVideoJobRow {
   progress: number;
   child_name: string;
   duration_mode: DurationMode;
+  payload?: { sceneId?: string } | null;
   r2_key: string | null;
   video_url: string | null;
   error_message: string | null;
@@ -91,6 +107,7 @@ function rowToVideoJob(row: SantaVideoJobRow, env: WorkerEnv) {
     id: row.id,
     childName: row.child_name,
     durationMode: row.duration_mode,
+    sceneId: row.payload?.sceneId,
     provider: row.provider,
     status: mapDbStatus(row.status),
     stage: row.stage,
@@ -519,7 +536,7 @@ async function handleCreateVideo(
     return json({ error: auth.error }, auth.status);
   }
 
-  let body: { childName?: string; lines?: string[]; durationMode?: DurationMode };
+  let body: { childName?: string; lines?: string[]; durationMode?: DurationMode; sceneId?: string };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -531,6 +548,7 @@ async function handleCreateVideo(
     ? body.lines.filter((l): l is string => typeof l === "string" && l.trim().length > 0).map((l) => l.trim())
     : [];
   const durationMode: DurationMode = body.durationMode === "15s" ? "15s" : "30s";
+  const sceneId = resolveSceneId(body.sceneId);
 
   if (!childName || lines.length === 0 || lines.length > 6) {
     return json({ error: "Invalid video request: childName and 1-6 script lines are required." }, 400);
@@ -547,7 +565,7 @@ async function handleCreateVideo(
         p_provider: env.JOB_TARGET_PROVIDER || "any",
         p_child_name: childName,
         p_duration_mode: durationMode,
-        p_payload: { childName, lines, durationMode },
+        p_payload: { childName, lines, durationMode, sceneId },
       }),
     },
   );

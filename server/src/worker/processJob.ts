@@ -14,6 +14,7 @@ import {
 } from "../jobs/supabaseQueue.js";
 import { masterVideo } from "../postprocess/ffmpeg.js";
 import { getVideoProvider } from "../providers/index.js";
+import { getSantaScene, resolveSceneOutroPath } from "../scenes.js";
 import { sendVideoFailedEmail, sendVideoReadyEmail } from "../services/email.js";
 import { uploadVideoToR2 } from "../services/r2.js";
 
@@ -218,6 +219,7 @@ export async function processSupabaseJob(
           childName: row.payload.childName,
           lines: row.payload.lines,
           durationMode: row.payload.durationMode,
+          sceneId: row.payload.sceneId,
           workDir,
           onProgress: (stage, progress) => {
             void updateSupabaseJob(row.id, {
@@ -255,9 +257,10 @@ export async function processSupabaseJob(
       throw lastError instanceof Error ? lastError : new Error("Video generation failed");
     }
 
+    const scene = getSantaScene(row.payload.sceneId);
     await updateSupabaseJob(row.id, {
       status: "processing",
-      stage: "Post-processing: upscaling to 720p, adding Rudolph outro & Christmas BGM...",
+      stage: `Post-processing: upscaling, adding ${scene.shortLabel} outro & Christmas BGM...`,
       progress: 88,
       heartbeat_at: new Date().toISOString(),
     });
@@ -265,6 +268,7 @@ export async function processSupabaseJob(
     await masterVideo(rawVideoPath, finalPath, {
       addOutro: config.postprocess.enableOutro,
       addBgm: config.postprocess.enableBgm,
+      outroClipPath: resolveSceneOutroPath(scene),
     });
 
     let r2Key: string | null = null;

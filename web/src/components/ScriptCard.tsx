@@ -1,9 +1,10 @@
-import { Check, Clapperboard, Pencil, Sparkles } from "lucide-react";
+import { Check, Clapperboard, Pencil, Shuffle, Sparkles } from "lucide-react";
 import { useState } from "react";
+import { getSantaSceneOption, SANTA_SCENES } from "../lib/scenes";
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
 import { formatCents, useCreditsStore } from "../store/useCreditsStore";
-import type { SantaScriptDraft } from "../types";
+import type { SantaSceneSelection, SantaScriptDraft } from "../types";
 
 interface ScriptCardProps {
   messageId: string;
@@ -12,7 +13,10 @@ interface ScriptCardProps {
 
 export function ScriptCard({ messageId, script }: ScriptCardProps) {
   const chatDurationMode = useChatStore((s) => s.durationMode);
+  const selectedScene = useChatStore((s) => s.selectedScene);
+  const setSelectedScene = useChatStore((s) => s.setSelectedScene);
   const effectiveDuration = script.durationMode ?? chatDurationMode;
+  const activeSceneOption = getSantaSceneOption(selectedScene);
   const activeJobId = useChatStore((s) => s.activeJobId);
   const updateScriptLines = useChatStore((s) => s.updateScriptLines);
   const generateVideo = useChatStore((s) => s.generateVideo);
@@ -30,19 +34,24 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
     effectiveDuration === "15s" ? pricing.price15sCents : pricing.price30sCents;
 
   const handleGenerateClick = () => {
+    const scriptWithScene: SantaScriptDraft = {
+      ...script,
+      durationMode: effectiveDuration,
+      sceneId: selectedScene,
+    };
     if (authEnabled && isAnonymous) {
-      openUpgradeModal(script);
+      openUpgradeModal(scriptWithScene);
       return;
     }
     if (creditsLoaded && balanceCents < costCents) {
       openCreditsModal({
         neededCents: costCents,
         durationMode: effectiveDuration,
-        script,
+        script: scriptWithScene,
       });
       return;
     }
-    void generateVideo(script);
+    void generateVideo(scriptWithScene);
   };
 
   const [isEditing, setIsEditing] = useState(false);
@@ -138,10 +147,37 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
         </ol>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/20 pt-3 dark:border-white/10">
-        <span className="text-xs text-slate-500 dark:text-slate-400">
-          Reply in chat to tweak, or film when ready.
-        </span>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-amber-500/20 pt-3 dark:border-white/10">
+        <div className="flex items-center gap-2">
+          {activeSceneOption ? (
+            <img
+              src={activeSceneOption.thumbnail}
+              alt={activeSceneOption.title}
+              className="h-7 w-7 shrink-0 rounded-md border border-amber-500/30 object-cover object-top"
+            />
+          ) : (
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+              <Shuffle className="h-3.5 w-3.5" />
+            </span>
+          )}
+          <label className="sr-only" htmlFor={`scene-select-${messageId}`}>
+            Video Scene
+          </label>
+          <select
+            id={`scene-select-${messageId}`}
+            value={selectedScene}
+            disabled={Boolean(activeJobId)}
+            onChange={(e) => setSelectedScene(e.target.value as SantaSceneSelection)}
+            className="rounded-lg border border-slate-300/80 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 focus:border-amber-500 focus:outline-none disabled:opacity-50 dark:border-white/15 dark:bg-slate-950 dark:text-slate-200 dark:focus:border-amber-400"
+          >
+            <option value="random">Scene: Surprise Me (Random)</option>
+            {SANTA_SCENES.map((scene) => (
+              <option key={scene.id} value={scene.id}>
+                Scene: {scene.title}
+              </option>
+            ))}
+          </select>
+        </div>
         <button
           type="button"
           disabled={Boolean(activeJobId) || isEditing}

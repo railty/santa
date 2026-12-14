@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import crypto from "node:crypto";
+import type { SantaSceneId } from "../scenes.js";
 
 export type JobStatus = "queued" | "running" | "completed" | "failed";
 
@@ -7,6 +8,7 @@ export interface VideoJob {
   id: string;
   childName: string;
   durationMode: "15s" | "30s";
+  sceneId?: SantaSceneId;
   provider: string;
   status: JobStatus;
   stage: string;
@@ -29,6 +31,7 @@ class JobStore extends EventEmitter {
   create(params: {
     childName: string;
     durationMode: "15s" | "30s";
+    sceneId?: SantaSceneId;
     provider: string;
   }): VideoJob {
     const now = new Date().toISOString();
@@ -36,6 +39,7 @@ class JobStore extends EventEmitter {
       id: crypto.randomUUID(),
       childName: params.childName,
       durationMode: params.durationMode,
+      sceneId: params.sceneId,
       provider: params.provider,
       status: "queued",
       stage: "Preparing Santa's workshop...",

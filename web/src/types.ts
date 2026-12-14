@@ -1,8 +1,19 @@
 export type DurationMode = "15s" | "30s";
 
+export type SantaSceneId =
+  | "fireplace_cabin"
+  | "toy_workshop"
+  | "reindeer_stable"
+  | "cookie_kitchen"
+  | "mailroom_globe"
+  | "northern_lights";
+
+export type SantaSceneSelection = SantaSceneId | "random";
+
 export interface SantaScriptDraft {
   childName: string;
   durationMode: DurationMode;
+  sceneId?: SantaSceneSelection;
   lines: string[];
 }
 
@@ -10,6 +21,7 @@ export interface VideoJob {
   id: string;
   childName: string;
   durationMode: DurationMode;
+  sceneId?: SantaSceneId;
   provider: string;
   status: "queued" | "running" | "completed" | "failed";
   stage: string;
@@ -32,6 +44,7 @@ export interface ChatMessageItem {
 
 export interface ConversationMetadata {
   durationMode?: DurationMode;
+  sceneId?: SantaSceneSelection;
   childName?: string;
   [key: string]: unknown;
 }

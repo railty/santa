@@ -1,4 +1,5 @@
 import { config, type QueueTargetProvider } from "../config.js";
+import type { SantaSceneId } from "../scenes.js";
 import { resolveR2VideoUrl } from "../services/r2.js";
 import { supabaseAdmin } from "../services/supabase.js";
 import type { JobStatus, VideoJob } from "./jobStore.js";
@@ -10,6 +11,7 @@ export interface SantaVideoJobPayload {
   childName: string;
   lines: string[];
   durationMode: "15s" | "30s";
+  sceneId?: SantaSceneId;
 }
 
 export interface SantaVideoJobRow {
@@ -123,6 +125,7 @@ export async function rowToVideoJob(row: SantaVideoJobRow): Promise<VideoJob> {
     id: row.id,
     childName: row.child_name,
     durationMode: row.duration_mode,
+    sceneId: row.payload?.sceneId,
     provider: row.provider,
     status: mapDbStatus(row.status),
     stage: row.stage,
@@ -147,6 +150,7 @@ export async function enqueueSupabaseJob(params: {
   childName: string;
   lines: string[];
   durationMode: "15s" | "30s";
+  sceneId?: SantaSceneId;
   provider?: QueueTargetProvider;
 }): Promise<SantaVideoJobRow> {
   const client = requireAdmin();
@@ -154,6 +158,7 @@ export async function enqueueSupabaseJob(params: {
     childName: params.childName,
     lines: params.lines,
     durationMode: params.durationMode,
+    ...(params.sceneId ? { sceneId: params.sceneId } : {}),
   };
 
   const { data, error } = await client
@@ -346,6 +351,7 @@ export async function enqueueSupabaseJobWithCredit(params: {
   childName: string;
   lines: string[];
   durationMode: "15s" | "30s";
+  sceneId?: SantaSceneId;
   provider?: QueueTargetProvider;
 }): Promise<EnqueueWithCreditResult> {
   const client = requireAdmin();
@@ -353,6 +359,7 @@ export async function enqueueSupabaseJobWithCredit(params: {
     childName: params.childName,
     lines: params.lines,
     durationMode: params.durationMode,
+    ...(params.sceneId ? { sceneId: params.sceneId } : {}),
   };
 
   const { data, error } = await client.rpc("santa_enqueue_video_with_credit", {

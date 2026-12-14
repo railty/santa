@@ -3,17 +3,24 @@ import path from "node:path";
 import { config } from "../config.js";
 import { concatClips, runFfmpeg } from "../postprocess/ffmpeg.js";
 import { loadPrompt } from "../prompts.js";
+import {
+  getSantaScene,
+  resolveSceneCameoPath,
+  resolveScenePortraitPath,
+  type SantaSceneSpec,
+} from "../scenes.js";
 
 export interface MiniMaxClipSpec {
   prompt: string;
   duration: number;
-  includeMrsClaus: boolean;
+  includeCameo: boolean;
 }
 
 export interface MiniMaxLocalRefs {
+  scene: SantaSceneSpec;
   portraitPath: string;
   voicePath: string;
-  mrsClausPath: string | null;
+  cameoPath: string | null;
 }
 
 export function guessMimeType(filePath: string): string {
@@ -28,27 +35,34 @@ export function guessMimeType(filePath: string): string {
 }
 
 /**
- * Builds the 15s (1 clip) or 30s (2 x 15s clips) MiniMax-H3 prompt plan.
+ * Builds the 15s (1 clip) or 30s (2 x 15s clips) MiniMax-H3 prompt plan for the chosen scene.
  * Shared across the official MiniMax v2 API provider and the Replicate provider.
  */
 export function buildMiniMaxClips(
   lines: string[],
   durationMode: "15s" | "30s",
-  hasMrsClaus: boolean,
+  hasCameo: boolean,
+  sceneInput?: SantaSceneSpec | string | null,
 ): MiniMaxClipSpec[] {
+  const scene =
+    sceneInput && typeof sceneInput === "object" ? sceneInput : getSantaScene(sceneInput);
   const cleanLines = lines.map((l) => l.trim()).filter(Boolean);
 
   if (durationMode === "15s") {
     const combined = cleanLines.join(" ");
-    const mrsClausBeat = hasMrsClaus
-      ? `${loadPrompt("mrs-claus-replicate-15s.md", {}, { singleLine: true })} `
-      : "";
+    const cameoBeat = hasCameo ? `${scene.cameo.beat15s} ` : "";
     const prompt = loadPrompt(
       "minimax-replicate-15s.md",
-      { mrsClausBeat, spokenText: combined },
+      {
+        cameraAndRoom: scene.setting.cameraAndRoom,
+        santaAction15s: scene.setting.santaAction15s,
+        cameoBeat,
+        spokenText: combined,
+        ambient: scene.setting.ambient,
+      },
       { singleLine: true },
     );
-    return [{ prompt, duration: 15, includeMrsClaus: hasMrsClaus }];
+    return [{ prompt, duration: 15, includeCameo: hasCameo }];
   }
 
   const splitIdx = Math.max(1, Math.ceil(cleanLines.length / 2));
@@ -57,40 +71,46 @@ export function buildMiniMaxClips(
 
   const prompt1 = loadPrompt(
     "minimax-replicate-30s-part1.md",
-    { spokenText: part1Text },
+    {
+      cameraAndRoom: scene.setting.cameraAndRoom,
+      santaAction30sPart1: scene.setting.santaAction30sPart1,
+      spokenText: part1Text,
+      ambient: scene.setting.ambient,
+    },
     { singleLine: true },
   );
 
-  const mrsClausBeat = hasMrsClaus
-    ? `${loadPrompt("mrs-claus-replicate-30s.md", {}, { singleLine: true })} `
-    : "";
+  const cameoBeat = hasCameo ? `${scene.cameo.beat30s} ` : "";
 
   const prompt2 = loadPrompt(
     "minimax-replicate-30s-part2.md",
-    { mrsClausBeat, spokenText: part2Text },
+    {
+      santaContinuation: scene.setting.santaContinuation,
+      cameoBeat,
+      spokenText: part2Text,
+      ambientEnding: scene.setting.ambientEnding,
+    },
     { singleLine: true },
   );
 
   return [
-    { prompt: prompt1, duration: 15, includeMrsClaus: false },
-    { prompt: prompt2, duration: 15, includeMrsClaus: hasMrsClaus },
+    { prompt: prompt1, duration: 15, includeCameo: false },
+    { prompt: prompt2, duration: 15, includeCameo: hasCameo },
   ];
 }
 
 /**
- * Ensures Santa's portrait, optional Mrs. Claus portrait, and 6-second voice MP3
+ * Ensures Santa's scene portrait, optional scene cameo portrait, and 6-second voice MP3
  * exist locally before uploading to MiniMax or Replicate.
  */
-export async function ensureMiniMaxRefs(): Promise<MiniMaxLocalRefs> {
-  const portraitPath = config.assets.santaPortraitPath;
+export async function ensureMiniMaxRefs(sceneId?: string | null): Promise<MiniMaxLocalRefs> {
+  const scene = getSantaScene(sceneId);
+  const portraitPath = resolveScenePortraitPath(scene);
   if (!fs.existsSync(portraitPath)) {
-    throw new Error(`Missing Santa portrait reference at: ${portraitPath}`);
+    throw new Error(`Missing Santa portrait reference for scene "${scene.id}" at: ${portraitPath}`);
   }
 
-  const mrsClausPath =
-    config.video.enableMrsClausCameo && fs.existsSync(config.assets.mrsClausPortraitPath)
-      ? config.assets.mrsClausPortraitPath
-      : null;
+  const cameoPath = resolveSceneCameoPath(scene);
 
   const voicePath = config.assets.santaVoicePath;
   if (!fs.existsSync(voicePath)) {
@@ -119,7 +139,7 @@ export async function ensureMiniMaxRefs(): Promise<MiniMaxLocalRefs> {
     ]);
   }
 
-  return { portraitPath, voicePath, mrsClausPath };
+  return { scene, portraitPath, voicePath, cameoPath };
 }
 
 export async function finalizeMiniMaxClips(

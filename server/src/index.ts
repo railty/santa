@@ -18,6 +18,12 @@ import {
 import { generateSantaScriptChat } from "./llm/santaScript.js";
 import { masterVideo } from "./postprocess/ffmpeg.js";
 import { getVideoProvider } from "./providers/index.js";
+import {
+  getSantaScene,
+  resolveSceneId,
+  resolveSceneOutroPath,
+  type SantaSceneId,
+} from "./scenes.js";
 import { sendVideoQueuedEmail } from "./services/email.js";
 import {
   createSupportTicket,
@@ -151,6 +157,7 @@ const GenerateVideoSchema = z.object({
   childName: z.string().trim().min(1).max(80),
   lines: z.array(z.string().trim().min(1)).min(1).max(6),
   durationMode: z.enum(["15s", "30s"]).default("30s"),
+  sceneId: z.string().trim().optional(),
 });
 
 function slugify(text: string): string {
@@ -165,9 +172,10 @@ function slugify(text: string): string {
 
 async function runVideoJob(
   jobId: string,
-  params: { childName: string; lines: string[]; durationMode: "15s" | "30s" },
+  params: { childName: string; lines: string[]; durationMode: "15s" | "30s"; sceneId: SantaSceneId },
 ): Promise<void> {
   const provider = getVideoProvider();
+  const scene = getSantaScene(params.sceneId);
   const slug = slugify(params.childName);
   const shortId = jobId.slice(0, 8);
   const workDir = path.join(config.mediaOutDir, "_work", `${slug}_${shortId}`);
@@ -176,7 +184,7 @@ async function runVideoJob(
 
   jobStore.update(jobId, {
     status: "running",
-    stage: `Starting ${provider.displayName}...`,
+    stage: `Starting ${provider.displayName} (${scene.shortLabel})...`,
     progress: 10,
   });
 
@@ -186,6 +194,7 @@ async function runVideoJob(
       childName: params.childName,
       lines: params.lines,
       durationMode: params.durationMode,
+      sceneId: params.sceneId,
       workDir,
       onProgress: (stage, progress) => {
         jobStore.update(jobId, { status: "running", stage, progress });
@@ -194,13 +203,14 @@ async function runVideoJob(
 
     jobStore.update(jobId, {
       status: "running",
-      stage: "Post-processing: upscaling to 720p, adding Rudolph outro & Christmas BGM...",
+      stage: `Post-processing: upscaling, adding ${scene.shortLabel} outro & Christmas BGM...`,
       progress: 88,
     });
 
     const mastered = await masterVideo(rawVideoPath, finalPath, {
       addOutro: config.postprocess.enableOutro,
       addBgm: config.postprocess.enableBgm,
+      outroClipPath: resolveSceneOutroPath(scene),
     });
 
     jobStore.update(jobId, {
@@ -228,6 +238,8 @@ app.post("/api/videos", async (req, res) => {
     return;
   }
 
+  const resolvedSceneId = resolveSceneId(parsed.data.sceneId);
+
   // Persistent Supabase Queue mode: require verified email/Google user, enqueue job, send "in queue" email
   if (config.queue.mode === "supabase") {
     const auth = await verifyAuthenticatedUser(req.headers.authorization);
@@ -243,6 +255,7 @@ app.post("/api/videos", async (req, res) => {
         childName: parsed.data.childName,
         lines: parsed.data.lines,
         durationMode: parsed.data.durationMode,
+        sceneId: resolvedSceneId,
       });
 
       if (!result.ok) {
@@ -294,11 +307,17 @@ app.post("/api/videos", async (req, res) => {
   const job = jobStore.create({
     childName: parsed.data.childName,
     durationMode: parsed.data.durationMode,
+    sceneId: resolvedSceneId,
     provider: provider.displayName,
   });
 
   // Fire-and-forget async pipeline; frontend tracks via SSE / polling
-  void runVideoJob(job.id, parsed.data);
+  void runVideoJob(job.id, {
+    childName: parsed.data.childName,
+    lines: parsed.data.lines,
+    durationMode: parsed.data.durationMode,
+    sceneId: resolvedSceneId,
+  });
 
   res.status(202).json({ job });
 });
