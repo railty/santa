@@ -590,7 +590,7 @@ export const useChatStore = create<ChatState>()(
           const convId = get().activeConversationId;
 
           const effectiveDuration = script.durationMode ?? get().durationMode;
-          const effectiveScene = script.sceneId ?? get().selectedScene;
+          const effectiveScene = script.sceneId ?? useUiStore.getState().defaultScene;
 
           try {
             const { job, balanceCents } = await startVideoGeneration({

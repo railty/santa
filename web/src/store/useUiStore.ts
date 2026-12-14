@@ -7,7 +7,7 @@ import {
   navigateTo,
   SETTINGS_PATH,
 } from "../lib/router";
-import type { DurationMode } from "../types";
+import type { DurationMode, SantaSceneSelection } from "../types";
 
 export type AppSection = "chats" | "videos" | "settings";
 export type ThemeMode = "dark" | "light";
@@ -41,6 +41,7 @@ interface UiState {
   theme: ThemeMode;
   fontSize: FontSizeMode;
   defaultDurationMode: DurationMode;
+  defaultScene: SantaSceneSelection;
   activeSection: AppSection;
   sidebarOpen: boolean;
   mobileDrawerOpen: boolean;
@@ -51,6 +52,7 @@ interface UiState {
   toggleTheme: () => void;
   setFontSize: (fontSize: FontSizeMode) => void;
   setDefaultDurationMode: (mode: DurationMode) => void;
+  setDefaultScene: (scene: SantaSceneSelection) => void;
   setActiveSection: (section: AppSection, options?: RouteSyncOptions) => void;
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean) => void;
@@ -66,6 +68,7 @@ export const useUiStore = create<UiState>()(
       theme: "dark",
       fontSize: "middle",
       defaultDurationMode: "15s",
+      defaultScene: "random",
       activeSection: initialSection,
       sidebarOpen: true,
       mobileDrawerOpen: false,
@@ -89,6 +92,8 @@ export const useUiStore = create<UiState>()(
       },
 
       setDefaultDurationMode: (defaultDurationMode) => set({ defaultDurationMode }),
+
+      setDefaultScene: (defaultScene) => set({ defaultScene }),
 
       setActiveSection: (activeSection, options) => {
         set({ activeSection });
@@ -126,6 +131,7 @@ export const useUiStore = create<UiState>()(
         theme: state.theme,
         fontSize: state.fontSize,
         defaultDurationMode: state.defaultDurationMode,
+        defaultScene: state.defaultScene,
         sidebarOpen: state.sidebarOpen,
       }),
       onRehydrateStorage: () => (state) => {

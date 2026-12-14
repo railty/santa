@@ -23,6 +23,7 @@ import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
 import { formatCents, useCreditsStore } from "../store/useCreditsStore";
 import { useUiStore, type FontSizeMode, type ThemeMode } from "../store/useUiStore";
+import { ScenePicker } from "./ScenePicker";
 
 const FONT_SIZE_OPTIONS: Array<{
   id: FontSizeMode;
@@ -179,34 +180,40 @@ export function SettingsPage() {
             </h3>
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                Default Video Duration
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Used for initial empty chats. You can start a 15s or 30s video anytime from the sidebar.
-              </p>
+          <div className="space-y-5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                  Default Video Duration
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Used for initial empty chats. You can start a 15s or 30s video anytime from the sidebar.
+                </p>
+              </div>
+              <div className="inline-flex self-start rounded-xl border border-slate-200 bg-slate-100 p-1 sm:self-auto dark:border-white/10 dark:bg-slate-900/80">
+                {(["15s", "30s"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => {
+                      setDefaultDurationMode(mode);
+                      setChatDurationMode(mode);
+                    }}
+                    className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                      defaultDurationMode === mode
+                        ? "bg-red-600 text-white shadow-xs"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                    }`}
+                  >
+                    {mode}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="inline-flex self-start rounded-xl border border-slate-200 bg-slate-100 p-1 sm:self-auto dark:border-white/10 dark:bg-slate-900/80">
-              {(["15s", "30s"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => {
-                    setDefaultDurationMode(mode);
-                    setChatDurationMode(mode);
-                  }}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
-                    defaultDurationMode === mode
-                      ? "bg-red-600 text-white shadow-xs"
-                      : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                  }`}
-                >
-                  {mode}
-                </button>
-              ))}
-            </div>
+
+            <hr className="border-slate-200/80 dark:border-white/10" />
+
+            <ScenePicker />
           </div>
         </section>
 

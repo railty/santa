@@ -1,46 +1,46 @@
 import { Check, Shuffle } from "lucide-react";
 import { SANTA_SCENES } from "../lib/scenes";
-import { useChatStore } from "../store/useChatStore";
+import { useUiStore } from "../store/useUiStore";
 
 export function ScenePicker() {
-  const selectedScene = useChatStore((s) => s.selectedScene);
-  const setSelectedScene = useChatStore((s) => s.setSelectedScene);
+  const defaultScene = useUiStore((s) => s.defaultScene);
+  const setDefaultScene = useUiStore((s) => s.setDefaultScene);
 
   return (
-    <div className="pl-11">
-      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-            Choose Santa&apos;s Scene
-          </h3>
+          <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+            Default Video Scene
+          </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Pick a North Pole backdrop or let Santa surprise you, then type your message below.
+            Pick a favorite North Pole backdrop, or leave on Random so each video is a surprise.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => setSelectedScene("random")}
+          onClick={() => setDefaultScene("random")}
           className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-            selectedScene === "random"
+            defaultScene === "random"
               ? "border-amber-500 bg-amber-500/15 text-amber-800 shadow-xs dark:border-amber-400 dark:bg-amber-400/15 dark:text-amber-200"
               : "border-slate-200 bg-white text-slate-600 hover:border-amber-400/60 hover:text-slate-900 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300 dark:hover:border-amber-400/50 dark:hover:text-white"
           }`}
         >
           <Shuffle className="h-3.5 w-3.5" />
           <span>Surprise Me (Random)</span>
-          {selectedScene === "random" && <Check className="h-3.5 w-3.5" />}
+          {defaultScene === "random" && <Check className="h-3.5 w-3.5" />}
         </button>
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         {SANTA_SCENES.map((scene) => {
-          const isSelected = selectedScene === scene.id;
+          const isSelected = defaultScene === scene.id;
           return (
             <button
               key={scene.id}
               type="button"
-              onClick={() => setSelectedScene(isSelected ? "random" : scene.id)}
+              onClick={() => setDefaultScene(isSelected ? "random" : scene.id)}
               aria-pressed={isSelected}
               className={`group relative flex flex-col overflow-hidden rounded-xl border text-left transition ${
                 isSelected

@@ -7,7 +7,6 @@ import { CreditsModal } from "./components/CreditsModal";
 import { Header } from "./components/Header";
 import { MobileBottomNav } from "./components/MobileBottomNav";
 import { NavRail } from "./components/NavRail";
-import { ScenePicker } from "./components/ScenePicker";
 import { SettingsPage } from "./components/SettingsPage";
 import { Sidebar } from "./components/Sidebar";
 import { SupportModal } from "./components/SupportModal";
@@ -256,8 +255,6 @@ function WorkshopApp({ route }: { route: WorkshopRoute }) {
                   {messages.map((msg) => (
                     <ChatMessage key={msg.id} message={msg} />
                   ))}
-
-                  {!messages.some((m) => m.role === "user") && <ScenePicker />}
 
                   {isDrafting && (
                     <div className="flex items-center gap-2.5 pl-11 text-xs text-amber-600 dark:text-amber-300">
