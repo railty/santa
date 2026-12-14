@@ -1,0 +1,45 @@
+# Santa's Video Workshop (MeetSanta)
+
+> Santa's Video Workshop (https://meetsanta.app) is an AI-powered web application that lets parents and families create personalized vertical (9:16) Santa Claus video messages for children in minutes.
+
+## Overview
+
+Users chat with an interactive workshop assistant to draft and edit a custom holiday greeting script tailored with a child's name, age, hobbies, proud moments, and kind deeds. They then choose from six North Pole scenes and a 15-second or 30-second video length to generate a mobile-ready MP4 video mastered with festive Christmas celesta background music and a Rudolph & Elves window outro.
+
+## Key Pages
+
+- [Santa's Video Workshop (Home)](https://meetsanta.app/): Interactive chat workshop for drafting scripts, picking North Pole scenes, and generating personalized Santa videos.
+- [Terms of Service](https://meetsanta.app/terms): Account, Workshop Credits, coupon code, and refund policies.
+- [Sitemap](https://meetsanta.app/sitemap.xml): XML sitemap of public pages.
+
+## North Pole Scenes
+
+Users can pick a specific scene or choose random selection:
+
+1. **Cozy Fireplace Cabin** — Warm timber cabin by the fire with Mrs. Claus & Rudolph starry outro.
+2. **Busy Toy Workshop** — Wooden toy trains & teddy bears with a gift-carrying elf.
+3. **Reindeer Stable & Sleigh** — Lantern-lit sleigh barn with Rudolph peeking in & snowy takeoff.
+4. **Mrs. Claus's Cookie Kitchen** — Gingerbread house & candy canes with Mrs. Claus bringing cookies.
+5. **North Pole Mailroom & Globe** — Stacks of kids' letters, glowing magic globe & mail-sorting elf.
+6. **Northern Lights Porch** — Snowy cabin porch under the Aurora Borealis & jingle-bell elf.
+
+## Video Specs & Pricing
+
+- **Format**: Vertical 9:16 portrait MP4 (mobile-ready, easy to share with family)
+- **Audio & Outro**: Festive Christmas background music + Rudolph & Elves window outro
+- **Script Drafting**: Free in a guest session (no account required to try)
+- **15-Second Personalized Santa Video**: $4.99 USD (via Workshop Credits)
+- **30-Second Personalized Santa Video**: $8.99 USD (via Workshop Credits)
+- **Accounts**: Sign in with email or Google to redeem coupons, top up Workshop Credits, and generate/save videos
+- **Failure Protection**: If a video generation job fails due to a system error, deducted credits are automatically returned to the user's Workshop Credit balance
+
+## Frequently Asked Questions
+
+**How do I make a personalized Santa Claus video on MeetSanta?**
+Visit https://meetsanta.app/, share your child's name and personal details in the chat, pick one of the six North Pole scenes and a 15s or 30s length, review or edit Santa's script, and sign in to generate and share your finished video.
+
+**Can I try Santa's Video Workshop before creating an account?**
+Yes. You can browse all six scenes and draft or edit personalized Santa scripts for free in a guest session. Signing in with email or Google is only needed when redeeming coupons, adding credits, or generating and saving videos.
+
+**What happens if a video fails to generate?**
+If a generation fails due to a system error, the Workshop Credits deducted for that job are automatically restored to your account balance.

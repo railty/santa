@@ -1,0 +1,74 @@
+# Santa's Video Workshop (https://meetsanta.app)
+
+User-agent: *
+Allow: /
+Allow: /terms
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /chats/
+Disallow: /videos/
+Disallow: /video/
+Disallow: /settings
+
+# Explicitly welcome AI search & generative engine crawlers on public pages
+User-agent: GPTBot
+Allow: /
+Allow: /terms
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /chats/
+Disallow: /videos/
+Disallow: /video/
+Disallow: /settings
+
+User-agent: OAI-SearchBot
+Allow: /
+Allow: /terms
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /chats/
+Disallow: /videos/
+Disallow: /video/
+Disallow: /settings
+
+User-agent: ChatGPT-User
+Allow: /
+Allow: /terms
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /chats/
+Disallow: /videos/
+Disallow: /video/
+Disallow: /settings
+
+User-agent: ClaudeBot
+Allow: /
+Allow: /terms
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /chats/
+Disallow: /videos/
+Disallow: /video/
+Disallow: /settings
+
+User-agent: PerplexityBot
+Allow: /
+Allow: /terms
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /chats/
+Disallow: /videos/
+Disallow: /video/
+Disallow: /settings
+
+User-agent: Google-Extended
+Allow: /
+Allow: /terms
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /chats/
+Disallow: /videos/
+Disallow: /video/
+Disallow: /settings
+
+Sitemap: https://meetsanta.app/sitemap.xml
