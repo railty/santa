@@ -22,7 +22,7 @@ const AdminPage = lazy(() => import("./components/AdminPage"));
 
 function isAdminPath(): boolean {
   if (typeof window === "undefined") return false;
-  return /^\/admin(?:\/.*)?$/.test(window.location.pathname);
+  return /^\/claus(?:\/.*)?$/.test(window.location.pathname);
 }
 
 function extractWatchJobId(): string | null {
