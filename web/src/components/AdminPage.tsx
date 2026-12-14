@@ -41,6 +41,16 @@ type AdminTab = "overview" | "coupons" | "queue";
 type JobFilter = "all" | "queued" | "running" | "completed" | "failed";
 
 const DOLLAR_OPTIONS: Array<10 | 25 | 50 | 100> = [10, 25, 50, 100];
+const DEFAULT_COUPON_EXPIRY_DAYS = 30;
+
+function getDefaultExpiresAtDate(daysFromNow = DEFAULT_COUPON_EXPIRY_DAYS): string {
+  const date = new Date();
+  date.setDate(date.getDate() + daysFromNow);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 function formatUsd(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
@@ -148,7 +158,7 @@ export function AdminPage() {
   const [customCode, setCustomCode] = useState<string>("");
   const [maxRedemptions, setMaxRedemptions] = useState<number>(1);
   const [note, setNote] = useState<string>("");
-  const [expiresAt, setExpiresAt] = useState<string>("");
+  const [expiresAt, setExpiresAt] = useState<string>(() => getDefaultExpiresAtDate());
   const [creatingCoupons, setCreatingCoupons] = useState(false);
   const [newlyCreated, setNewlyCreated] = useState<AdminCoupon[]>([]);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);

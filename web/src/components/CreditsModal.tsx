@@ -220,6 +220,19 @@ export function CreditsModal() {
               </div>
             </form>
           )}
+
+          <p className="mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            Coupon credits have no cash value and cannot be refunded or redeemed for cash.{" "}
+            <a
+              href="/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-red-600 underline decoration-red-600/40 underline-offset-2 hover:text-red-500 dark:text-amber-400 dark:decoration-amber-400/40 dark:hover:text-amber-300"
+            >
+              Terms of Service
+            </a>
+            .
+          </p>
         </div>
 
         {/* Section 2: Card / Stripe Top-Up (Phase 2 preview) */}

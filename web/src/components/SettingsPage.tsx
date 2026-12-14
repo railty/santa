@@ -1,6 +1,8 @@
 import {
   Check,
   Copy,
+  ExternalLink,
+  FileText,
   Film,
   Info,
   LifeBuoy,
@@ -434,6 +436,17 @@ export function SettingsPage() {
               </>
             )}
           </dl>
+
+          <div className="mt-4 border-t border-slate-200/80 pt-3.5 dark:border-white/10">
+            <a
+              href="/terms"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 transition hover:text-red-600 dark:text-slate-300 dark:hover:text-amber-400"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>Terms of Service</span>
+              <ExternalLink className="h-3 w-3 opacity-60" />
+            </a>
+          </div>
         </section>
       </div>
     </main>
