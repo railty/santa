@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useRef } from "react";
 import { AuthUpgradeModal } from "./components/AuthUpgradeModal";
 import { ChatInput } from "./components/ChatInput";
 import { ChatMessage } from "./components/ChatMessage";
+import { ChatStarters } from "./components/ChatStarters";
 import { CreditsModal } from "./components/CreditsModal";
 import { Header } from "./components/Header";
 import { MobileBottomNav } from "./components/MobileBottomNav";
@@ -255,6 +256,8 @@ function WorkshopApp({ route }: { route: WorkshopRoute }) {
                   {messages.map((msg) => (
                     <ChatMessage key={msg.id} message={msg} />
                   ))}
+
+                  {!messages.some((m) => m.role === "user") && <ChatStarters />}
 
                   {isDrafting && (
                     <div className="flex items-center gap-2.5 pl-11 text-xs text-amber-600 dark:text-amber-300">

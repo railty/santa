@@ -167,7 +167,7 @@ interface ChatState {
 
   setDurationMode: (mode: DurationMode) => void;
   setSelectedScene: (scene: SantaSceneSelection) => void;
-  sendMessage: (text: string) => Promise<void>;
+  sendMessage: (text: string, sceneOverride?: SantaSceneSelection) => Promise<void>;
   updateScriptLines: (messageId: string, lines: string[], childName: string) => void;
   undoToMessage: (messageId: string) => void;
   generateVideo: (script: SantaScriptDraft) => Promise<void>;
@@ -477,7 +477,7 @@ export const useChatStore = create<ChatState>()(
           }
         },
 
-        sendMessage: async (rawText) => {
+        sendMessage: async (rawText, sceneOverride) => {
           const text = rawText.trim();
           if (!text || get().isDrafting) return;
 
@@ -496,6 +496,7 @@ export const useChatStore = create<ChatState>()(
           set({
             activeConversationId: convId,
             messages: nextMessages,
+            ...(sceneOverride ? { selectedScene: sceneOverride } : {}),
             isDrafting: true,
             error: null,
           });
@@ -590,7 +591,12 @@ export const useChatStore = create<ChatState>()(
           const convId = get().activeConversationId;
 
           const effectiveDuration = script.durationMode ?? get().durationMode;
-          const effectiveScene = script.sceneId ?? useUiStore.getState().defaultScene;
+          const chatScene = get().selectedScene;
+          const effectiveScene =
+            script.sceneId ??
+            (chatScene && chatScene !== "random"
+              ? chatScene
+              : useUiStore.getState().defaultScene);
 
           try {
             const { job, balanceCents } = await startVideoGeneration({

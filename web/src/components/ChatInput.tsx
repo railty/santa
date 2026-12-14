@@ -1,15 +1,11 @@
-import { Send, Sparkles } from "lucide-react";
+import { Send } from "lucide-react";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { useChatStore } from "../store/useChatStore";
-
-const EXAMPLE_PROMPT =
-  "Alvin, 5 years old boy, he has been a good boy this year, taking care of his little sister, and he learns to speak chinese";
 
 export function ChatInput() {
   const [text, setText] = useState("");
   const sendMessage = useChatStore((s) => s.sendMessage);
   const isDrafting = useChatStore((s) => s.isDrafting);
-  const messagesCount = useChatStore((s) => s.messages.length);
 
   const handleSubmit = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -29,22 +25,6 @@ export function ChatInput() {
   return (
     <div className="shrink-0 border-t border-slate-200 bg-white/90 backdrop-blur-md dark:border-white/10 dark:bg-slate-950/90">
       <div className="mx-auto max-w-3xl px-4 py-3">
-        {messagesCount === 1 && (
-          <div className="mb-2.5 flex items-center gap-2 overflow-x-auto pb-1">
-            <button
-              type="button"
-              onClick={() => void sendMessage(EXAMPLE_PROMPT)}
-              disabled={isDrafting}
-              className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 transition hover:bg-amber-100 disabled:opacity-50 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-200 dark:hover:bg-amber-500/20"
-            >
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-amber-400" />
-              <span className="truncate">
-                Try example: &ldquo;Alvin, 5 years old boy, taking care of his little sister...&rdquo;
-              </span>
-            </button>
-          </div>
-        )}
-
         <form onSubmit={handleSubmit} className="flex items-end gap-2">
           <textarea
             rows={2}
