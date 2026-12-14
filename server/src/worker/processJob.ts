@@ -4,6 +4,7 @@ import path from "node:path";
 import { config, type QueueTargetProvider, type VideoProviderName } from "../config.js";
 import {
   claimNextSupabaseJob,
+  getVideoProviderSettings,
   listFailedReadyEmailJobs,
   listPendingFailedEmailJobs,
   refundSupabaseJob,
@@ -133,14 +134,50 @@ export async function retryPendingFailedEmails(): Promise<number> {
 }
 
 /**
+ * Resolves the active cloud provider chain from Supabase `santa_settings`.
+ * Order when both are enabled: Replicate (primary — faster & cheaper) -> MiniMax (failover).
+ * Returns an empty array when neither cloud provider is enabled (local ComfyUI queue mode).
+ */
+export async function resolveCloudProviderChain(): Promise<VideoProviderName[]> {
+  const settings = await getVideoProviderSettings();
+  const chain: VideoProviderName[] = [];
+
+  if (settings.cloudReplicateEnabled) {
+    if (config.video.replicate.apiToken) {
+      chain.push("replicate");
+    } else {
+      console.warn(
+        "[worker] Replicate is enabled in santa_settings, but REPLICATE_API_TOKEN is missing.",
+      );
+    }
+  }
+
+  if (settings.cloudMinimaxEnabled) {
+    if (config.video.minimax.apiKey) {
+      chain.push("minimax");
+    } else {
+      console.warn(
+        "[worker] MiniMax is enabled in santa_settings, but MINIMAX_API_KEY is missing.",
+      );
+    }
+  }
+
+  return chain;
+}
+
+/**
  * Processes a single claimed `santa_video_jobs` row end-to-end:
- *   1. Generates raw Santa clip via configured provider (comfyui / replicate)
+ *   1. Generates raw Santa clip via configured provider(s) (with automatic failover if multiple)
  *   2. Masters with ffmpeg (720p upscale + Rudolph outro + Christmas BGM)
  *   3. Uploads final MP4 to Cloudflare R2 (or local /media fallback if R2 not configured)
  *   4. Marks job completed, cleans up temp files, and sends the "Video Ready" email
  */
-export async function processSupabaseJob(row: SantaVideoJobRow): Promise<void> {
-  const provider = getVideoProvider();
+export async function processSupabaseJob(
+  row: SantaVideoJobRow,
+  providerChain?: VideoProviderName[],
+): Promise<void> {
+  const chain: VideoProviderName[] =
+    providerChain && providerChain.length > 0 ? providerChain : [config.video.provider];
   const slug = slugify(row.child_name);
   const shortId = row.id.slice(0, 8);
   const workDir = path.join(config.mediaOutDir, "_work", `${slug}_${shortId}`);
@@ -153,28 +190,70 @@ export async function processSupabaseJob(row: SantaVideoJobRow): Promise<void> {
   }, 30_000);
 
   try {
-    await updateSupabaseJob(row.id, {
-      status: "processing",
-      stage: `Starting ${provider.displayName}...`,
-      progress: 10,
-      heartbeat_at: new Date().toISOString(),
-    });
+    let rawVideoPath: string | null = null;
+    let lastError: unknown = null;
 
-    const { rawVideoPath } = await provider.generate({
-      jobId: row.id,
-      childName: row.payload.childName,
-      lines: row.payload.lines,
-      durationMode: row.payload.durationMode,
-      workDir,
-      onProgress: (stage, progress) => {
-        void updateSupabaseJob(row.id, {
-          status: "processing",
-          stage,
-          progress: Math.min(85, Math.max(10, Math.round(progress))),
-          heartbeat_at: new Date().toISOString(),
+    for (let i = 0; i < chain.length; i += 1) {
+      const providerName = chain[i];
+      const provider = getVideoProvider(providerName);
+      const isFallback = i > 0;
+
+      if (isFallback) {
+        safeRemove(workDir);
+      }
+
+      await updateSupabaseJob(row.id, {
+        provider: providerName,
+        status: "processing",
+        stage: isFallback
+          ? `Failing over to ${provider.displayName}...`
+          : `Starting ${provider.displayName}...`,
+        progress: 10,
+        heartbeat_at: new Date().toISOString(),
+      });
+
+      try {
+        const generated = await provider.generate({
+          jobId: row.id,
+          childName: row.payload.childName,
+          lines: row.payload.lines,
+          durationMode: row.payload.durationMode,
+          workDir,
+          onProgress: (stage, progress) => {
+            void updateSupabaseJob(row.id, {
+              status: "processing",
+              stage,
+              progress: Math.min(85, Math.max(10, Math.round(progress))),
+              heartbeat_at: new Date().toISOString(),
+            });
+          },
         });
-      },
-    });
+        rawVideoPath = generated.rawVideoPath;
+        break;
+      } catch (providerErr) {
+        lastError = providerErr;
+        const errMsg = providerErr instanceof Error ? providerErr.message : String(providerErr);
+        const nextProviderName = chain[i + 1];
+        if (nextProviderName) {
+          const nextProvider = getVideoProvider(nextProviderName);
+          console.warn(
+            `[worker] job ${row.id} failed on ${providerName} (${errMsg}) — failing over to ${nextProviderName}`,
+          );
+          await updateSupabaseJob(row.id, {
+            status: "processing",
+            stage: `${provider.displayName} hit an error — falling back to ${nextProvider.displayName}...`,
+            progress: 10,
+            heartbeat_at: new Date().toISOString(),
+          });
+        } else {
+          throw providerErr;
+        }
+      }
+    }
+
+    if (!rawVideoPath) {
+      throw lastError instanceof Error ? lastError : new Error("Video generation failed");
+    }
 
     await updateSupabaseJob(row.id, {
       status: "processing",
@@ -246,6 +325,7 @@ export async function processSupabaseJob(row: SantaVideoJobRow): Promise<void> {
       const delayLabel = formatRetryDelay(delayMs);
 
       await updateSupabaseJob(row.id, {
+        provider: "any",
         status: "queued",
         stage: `Hit a snag (attempt ${row.attempts}/${row.max_attempts}) — retrying in ${delayLabel}...`,
         next_retry_at: nextRetryAt,
@@ -316,17 +396,20 @@ export interface WorkerLoopHandle {
 export function startSupabaseWorkerLoop(options?: {
   workerId?: string;
   providers?: QueueTargetProvider[];
+  cloudMode?: boolean;
   pollIntervalMs?: number;
   once?: boolean;
   drain?: boolean;
   onIdleExit?: () => void;
 }): WorkerLoopHandle {
+  const cloudMode = Boolean(options?.cloudMode);
   const provider = getVideoProvider();
   const providerName = (
     provider.name === "comfyui" || provider.name === "minimax" ? provider.name : "replicate"
   ) as VideoProviderName;
-  const workerId = options?.workerId || `${os.hostname()}-${providerName}-${process.pid}`;
-  const providers: QueueTargetProvider[] = options?.providers || [
+  const workerId =
+    options?.workerId || `${os.hostname()}-${cloudMode ? "cloud" : providerName}-${process.pid}`;
+  const staticProviders: QueueTargetProvider[] = options?.providers || [
     "any",
     providerName,
   ];
@@ -341,7 +424,9 @@ export function startSupabaseWorkerLoop(options?: {
 
   const modeLabel = once ? " (once mode)" : drain ? " (drain mode)" : "";
   console.log(
-    `[worker] started (${workerId}) — polling Supabase queue for [${providers.join(", ")}] every ${pollIntervalMs}ms${modeLabel}`,
+    cloudMode
+      ? `[worker] started (${workerId}) — cloud mode (routing controlled by Supabase santa_settings) every ${pollIntervalMs}ms${modeLabel}`
+      : `[worker] started (${workerId}) — polling Supabase queue for [${staticProviders.join(", ")}] every ${pollIntervalMs}ms${modeLabel}`,
   );
 
   const tick = async () => {
@@ -360,12 +445,34 @@ export function startSupabaseWorkerLoop(options?: {
           await retryPendingFailedEmails();
         }
 
-        const job = await claimNextSupabaseJob(workerId, providers);
+        let claimProviders: QueueTargetProvider[] = staticProviders;
+        let runChain: VideoProviderName[] | undefined;
+
+        if (cloudMode) {
+          const cloudChain = await resolveCloudProviderChain();
+          if (cloudChain.length === 0) {
+            console.log(
+              "[worker] cloud providers disabled in santa_settings (local ComfyUI queue mode) — skipping job claim.",
+            );
+            if (once || drain) {
+              stopped = true;
+              clearInterval(timer);
+              options?.onIdleExit?.();
+            }
+            return;
+          }
+          claimProviders = ["any", ...cloudChain];
+          runChain = cloudChain;
+        }
+
+        const job = await claimNextSupabaseJob(workerId, claimProviders);
         if (job) {
           console.log(
-            `[worker] claimed job ${job.id} for ${job.child_name} (attempt ${job.attempts}/${job.max_attempts})`,
+            `[worker] claimed job ${job.id} for ${job.child_name} (attempt ${job.attempts}/${job.max_attempts})${
+              runChain ? ` [chain: ${runChain.join(" -> ")}]` : ""
+            }`,
           );
-          await processSupabaseJob(job);
+          await processSupabaseJob(job, runChain);
           console.log(`[worker] finished job ${job.id}`);
           if (once) {
             stopped = true;

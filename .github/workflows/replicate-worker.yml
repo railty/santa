@@ -45,13 +45,16 @@ jobs:
           fi
           ffmpeg -version | head -n 1
 
-      - name: Drain queued Santa video jobs via Replicate
+      - name: Drain queued Santa video jobs via active cloud provider(s)
         working-directory: server
         env:
-          VIDEO_PROVIDER: replicate
           REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
           REPLICATE_MODEL: ${{ vars.REPLICATE_MODEL || 'h3-lite' }}
           REPLICATE_RESOLUTION: ${{ vars.REPLICATE_RESOLUTION || '480P' }}
+          MINIMAX_API_KEY: ${{ secrets.MINIMAX_API_KEY }}
+          MINIMAX_API_BASE_URL: ${{ vars.MINIMAX_API_BASE_URL || 'https://api.minimax.io' }}
+          MINIMAX_MODEL: ${{ vars.MINIMAX_MODEL || 'MiniMax-H3' }}
+          MINIMAX_RESOLUTION: ${{ vars.MINIMAX_RESOLUTION || '480P' }}
           ENABLE_OUTRO: "true"
           ENABLE_BGM: "true"
           SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://eourbalwyptvdzyeuscc.supabase.co' }}
@@ -63,4 +66,4 @@ jobs:
           DOGGY_EMAIL_USERNAME: ${{ secrets.DOGGY_EMAIL_USERNAME }}
           DOGGY_EMAIL_API_KEY: ${{ secrets.DOGGY_EMAIL_API_KEY }}
           APP_BASE_URL: ${{ vars.APP_BASE_URL || 'https://santa-workshop.zxning.workers.dev' }}
-        run: npx tsx src/worker/index.ts --drain --provider replicate --worker-id "gha-${{ github.run_id }}"
+        run: npx tsx src/worker/index.ts --cloud --drain --worker-id "gha-${{ github.run_id }}"

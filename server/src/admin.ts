@@ -1,6 +1,11 @@
 import crypto from "node:crypto";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { config } from "./config.js";
+import {
+  countQueuedSupabaseJobs,
+  getVideoProviderSettings,
+  updateVideoProviderSettings,
+} from "./jobs/supabaseQueue.js";
 import { supabaseAdmin, verifyAuthenticatedUser } from "./services/supabase.js";
 
 const ALLOWED_DOLLARS = new Set([10, 25, 50, 100]);
@@ -267,6 +272,80 @@ export function createAdminRouter(): Router {
         updatedAt: data.updated_at,
       },
     });
+  });
+
+  router.get("/settings", async (_req, res) => {
+    if (!supabaseAdmin) {
+      res.status(500).json({ error: "Supabase is not configured" });
+      return;
+    }
+    const settings = await getVideoProviderSettings();
+    res.json({ settings });
+  });
+
+  router.patch("/settings", async (req, res) => {
+    if (!supabaseAdmin) {
+      res.status(500).json({ error: "Supabase is not configured" });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      cloudReplicateEnabled?: boolean;
+      cloudMinimaxEnabled?: boolean;
+    };
+    if (
+      typeof body.cloudReplicateEnabled !== "boolean" ||
+      typeof body.cloudMinimaxEnabled !== "boolean"
+    ) {
+      res.status(400).json({
+        error: "cloudReplicateEnabled and cloudMinimaxEnabled (booleans) are required.",
+      });
+      return;
+    }
+
+    try {
+      const settings = await updateVideoProviderSettings({
+        cloudReplicateEnabled: body.cloudReplicateEnabled,
+        cloudMinimaxEnabled: body.cloudMinimaxEnabled,
+        updatedBy: (req as AdminRequest).adminEmail || "admin",
+      });
+
+      let triggeredCloudWorker = false;
+      let queuedCount = 0;
+
+      if (settings.cloudReplicateEnabled || settings.cloudMinimaxEnabled) {
+        queuedCount = await countQueuedSupabaseJobs();
+        const ghToken = process.env.GITHUB_DISPATCH_TOKEN?.trim();
+        const ghRepo = process.env.GITHUB_REPO?.trim();
+        if (queuedCount > 0 && ghToken && ghRepo) {
+          try {
+            const ghRes = await fetch(`https://api.github.com/repos/${ghRepo}/dispatches`, {
+              method: "POST",
+              headers: {
+                Accept: "application/vnd.github+json",
+                Authorization: `Bearer ${ghToken}`,
+                "User-Agent": "santa-workshop-server",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                event_type: "santa-video-queued",
+                client_payload: { job_id: "admin-settings-toggle" },
+              }),
+            });
+            triggeredCloudWorker = ghRes.ok;
+          } catch {
+            triggeredCloudWorker = false;
+          }
+        }
+      }
+
+      res.json({ settings, triggeredCloudWorker, queuedCount });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : "Failed to save settings",
+      });
+    }
   });
 
   router.get("/jobs", async (req, res) => {

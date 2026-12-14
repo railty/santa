@@ -3,7 +3,9 @@ import {
   ArrowLeft,
   Check,
   Clock,
+  Cloud,
   Copy,
+  Cpu,
   ExternalLink,
   ListChecks,
   Loader2,
@@ -23,11 +25,14 @@ import {
   fetchAdminCoupons,
   fetchAdminJobs,
   fetchAdminOverview,
+  fetchAdminSettings,
   setAdminCouponActive,
+  updateAdminSettings,
   type AdminCoupon,
   type AdminCouponRedemption,
   type AdminJob,
   type AdminOverview,
+  type AdminVideoSettings,
 } from "../api/admin";
 import { useAuthStore } from "../store/useAuthStore";
 import { AuthUpgradeModal } from "./AuthUpgradeModal";
@@ -133,6 +138,9 @@ export function AdminPage() {
   const [redemptions, setRedemptions] = useState<AdminCouponRedemption[]>([]);
   const [jobs, setJobs] = useState<AdminJob[]>([]);
   const [jobFilter, setJobFilter] = useState<JobFilter>("all");
+  const [videoSettings, setVideoSettings] = useState<AdminVideoSettings | null>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
 
   // Coupon generator state
   const [amountDollars, setAmountDollars] = useState<10 | 25 | 50 | 100>(25);
@@ -162,16 +170,18 @@ export function AdminPage() {
       setAuthError(null);
 
       try {
-        const [ovRes, cpRes, jobsRes] = await Promise.all([
+        const [ovRes, cpRes, jobsRes, settingsRes] = await Promise.all([
           fetchAdminOverview(),
           fetchAdminCoupons(),
           fetchAdminJobs(jobFilter, 100),
+          fetchAdminSettings(),
         ]);
         setOverview(ovRes.overview);
         setAdminEmail(ovRes.adminEmail);
         setCoupons(cpRes.coupons);
         setRedemptions(cpRes.redemptions);
         setJobs(jobsRes.jobs);
+        setVideoSettings(settingsRes.settings);
       } catch (err) {
         if (err instanceof AdminAuthError) {
           setAuthError({ status: err.status, message: err.message });
@@ -239,6 +249,173 @@ export function AdminPage() {
     } finally {
       setTogglingCouponId(null);
     }
+  };
+
+  const handleToggleProvider = async (provider: "replicate" | "minimax", checked: boolean) => {
+    if (!videoSettings || savingSettings) return;
+    const nextReplicate = provider === "replicate" ? checked : videoSettings.cloudReplicateEnabled;
+    const nextMinimax = provider === "minimax" ? checked : videoSettings.cloudMinimaxEnabled;
+
+    setSavingSettings(true);
+    setError(null);
+    setSettingsNotice(null);
+
+    try {
+      const res = await updateAdminSettings({
+        cloudReplicateEnabled: nextReplicate,
+        cloudMinimaxEnabled: nextMinimax,
+      });
+      setVideoSettings(res.settings);
+
+      if (res.triggeredCloudWorker) {
+        setSettingsNotice(
+          `Saved — kicked off cloud worker to drain ${res.queuedCount} queued ${res.queuedCount === 1 ? "job" : "jobs"}.`,
+        );
+      } else if (nextReplicate || nextMinimax) {
+        setSettingsNotice("Saved — new jobs will automatically run on the cloud worker.");
+      } else {
+        setSettingsNotice(
+          "Saved — cloud off. New jobs stay queued for your local ComfyUI worker.",
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save video provider settings");
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const renderProviderRoutingCard = () => {
+    if (!videoSettings) return null;
+    const rep = videoSettings.cloudReplicateEnabled;
+    const mm = videoSettings.cloudMinimaxEnabled;
+    const cloudActive = rep || mm;
+
+    const modeBadge =
+      rep && mm
+        ? {
+            label: "Cloud: Replicate (Primary) -> MiniMax (Failover)",
+            cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
+          }
+        : rep
+          ? {
+              label: "Cloud: Replicate",
+              cls: "bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300",
+            }
+          : mm
+            ? {
+                label: "Cloud: MiniMax",
+                cls: "bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300",
+              }
+            : {
+                label: "Local Queue (ComfyUI)",
+                cls: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+              };
+
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {cloudActive ? (
+              <Cloud className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+            ) : (
+              <Cpu className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+            )}
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Video Provider Routing
+            </h3>
+            {savingSettings && (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />
+            )}
+          </div>
+          <span
+            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${modeBadge.cls}`}
+          >
+            {modeBadge.label}
+          </span>
+        </div>
+
+        <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+          {cloudActive
+            ? "New jobs are automatically dispatched to the GitHub Actions cloud worker. When both are enabled, Replicate runs first and MiniMax acts as automatic failover."
+            : "Both cloud providers are unchecked. New jobs stay queued in Supabase until you run .\\start-local-worker.ps1 to render locally with ComfyUI."}
+        </p>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label
+            className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
+              rep
+                ? "border-sky-300 bg-sky-50/60 dark:border-sky-800 dark:bg-sky-950/30"
+                : "border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40"
+            } ${savingSettings ? "pointer-events-none opacity-70" : ""}`}
+          >
+            <input
+              type="checkbox"
+              checked={rep}
+              disabled={savingSettings}
+              onChange={(e) => void handleToggleProvider("replicate", e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-sm font-medium text-slate-900 dark:text-white">
+                <span>Replicate</span>
+                {rep && mm && (
+                  <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
+                    Primary
+                  </span>
+                )}
+              </div>
+              <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Cloud GPU · Faster &amp; lower cost
+              </div>
+            </div>
+          </label>
+
+          <label
+            className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
+              mm
+                ? "border-sky-300 bg-sky-50/60 dark:border-sky-800 dark:bg-sky-950/30"
+                : "border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40"
+            } ${savingSettings ? "pointer-events-none opacity-70" : ""}`}
+          >
+            <input
+              type="checkbox"
+              checked={mm}
+              disabled={savingSettings}
+              onChange={(e) => void handleToggleProvider("minimax", e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-sm font-medium text-slate-900 dark:text-white">
+                <span>MiniMax</span>
+                {rep && mm && (
+                  <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    Failover
+                  </span>
+                )}
+              </div>
+              <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Direct MiniMax API · Automatic failover if Replicate errors
+              </div>
+            </div>
+          </label>
+        </div>
+
+        {(settingsNotice || videoSettings.updatedAt) && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-emerald-700 dark:text-emerald-400">
+              {settingsNotice ?? ""}
+            </span>
+            {videoSettings.updatedAt && (
+              <span className="text-slate-400 dark:text-slate-500">
+                Updated {formatRelativeTime(videoSettings.updatedAt)}
+                {videoSettings.updatedBy ? ` by ${videoSettings.updatedBy}` : ""}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    );
   };
 
   const handleCopy = async (text: string, key: string) => {
@@ -490,6 +667,9 @@ export function AdminPage() {
                 />
               </div>
             </section>
+
+            {/* Video Provider Routing */}
+            {renderProviderRoutingCard()}
 
             {/* Task Queue & Timings */}
             <section className="grid gap-4 lg:grid-cols-2">
@@ -913,6 +1093,8 @@ export function AdminPage() {
         {/* TAB 3: TASK QUEUE */}
         {tab === "queue" && (
           <div className="space-y-4">
+            {renderProviderRoutingCard()}
+
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap gap-1.5">
                 {(["all", "queued", "running", "completed", "failed"] as const).map((f) => (

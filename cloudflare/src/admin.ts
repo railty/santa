@@ -1,8 +1,12 @@
+import { fetchVideoProviderSettings, triggerGitHubWorker } from "./index";
+
 export interface AdminEnv {
   SUPABASE_URL: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
   ADMIN_EMAILS?: string;
   R2_PUBLIC_BASE_URL?: string;
+  GITHUB_DISPATCH_TOKEN?: string;
+  GITHUB_REPO?: string;
 }
 
 interface VerifiedAdmin {
@@ -483,6 +487,90 @@ export async function handleAdminRequest(
         updatedAt: row.updated_at,
       },
     });
+  }
+
+  // GET /api/admin/settings
+  if (pathname === "/api/admin/settings" && request.method === "GET") {
+    const settings = await fetchVideoProviderSettings(env);
+    return json({ settings });
+  }
+
+  // PATCH /api/admin/settings
+  if (pathname === "/api/admin/settings" && request.method === "PATCH") {
+    let body: { cloudReplicateEnabled?: boolean; cloudMinimaxEnabled?: boolean };
+    try {
+      body = (await request.json()) as typeof body;
+    } catch {
+      return json({ error: "Invalid JSON body" }, 400);
+    }
+
+    if (
+      typeof body.cloudReplicateEnabled !== "boolean" ||
+      typeof body.cloudMinimaxEnabled !== "boolean"
+    ) {
+      return json(
+        { error: "cloudReplicateEnabled and cloudMinimaxEnabled (booleans) are required." },
+        400,
+      );
+    }
+
+    const upsertRes = await fetch(`${baseUrl}/rest/v1/santa_settings?on_conflict=id`, {
+      method: "POST",
+      headers: {
+        ...supabaseHeaders(env),
+        Prefer: "resolution=merge-duplicates,return=representation",
+      },
+      body: JSON.stringify({
+        id: 1,
+        cloud_replicate_enabled: body.cloudReplicateEnabled,
+        cloud_minimax_enabled: body.cloudMinimaxEnabled,
+        updated_by: auth.admin.email,
+      }),
+    });
+
+    if (!upsertRes.ok) {
+      const errText = await upsertRes.text().catch(() => "");
+      return json(
+        {
+          error: `Failed to save settings (${upsertRes.status}). Ensure migration 007_video_provider_settings.sql is applied.`,
+          detail: errText.slice(0, 200),
+        },
+        500,
+      );
+    }
+
+    const rows = (await upsertRes.json()) as Array<{
+      cloud_replicate_enabled: boolean;
+      cloud_minimax_enabled: boolean;
+      updated_by: string | null;
+      updated_at: string | null;
+    }>;
+    const saved = rows[0];
+    const settings = {
+      cloudReplicateEnabled: saved ? Boolean(saved.cloud_replicate_enabled) : body.cloudReplicateEnabled,
+      cloudMinimaxEnabled: saved ? Boolean(saved.cloud_minimax_enabled) : body.cloudMinimaxEnabled,
+      updatedBy: saved?.updated_by ?? auth.admin.email,
+      updatedAt: saved?.updated_at ?? new Date().toISOString(),
+    };
+
+    let triggeredCloudWorker = false;
+    let queuedCount = 0;
+
+    if (settings.cloudReplicateEnabled || settings.cloudMinimaxEnabled) {
+      const queuedRes = await fetch(
+        `${baseUrl}/rest/v1/santa_video_jobs?select=id&status=eq.queued&limit=50`,
+        { headers: supabaseHeaders(env) },
+      );
+      if (queuedRes.ok) {
+        const queuedRows = (await queuedRes.json()) as Array<{ id: string }>;
+        queuedCount = queuedRows.length;
+        if (queuedCount > 0) {
+          triggeredCloudWorker = await triggerGitHubWorker(env, "admin-settings-toggle");
+        }
+      }
+    }
+
+    return json({ settings, triggeredCloudWorker, queuedCount });
   }
 
   // GET /api/admin/jobs

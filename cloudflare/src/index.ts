@@ -319,8 +319,60 @@ async function sendQueuedEmail(
   ).catch(() => {});
 }
 
-async function triggerGitHubWorker(env: WorkerEnv, jobId: string): Promise<void> {
-  if (!env.GITHUB_DISPATCH_TOKEN || !env.GITHUB_REPO) return;
+export interface VideoProviderSettings {
+  cloudReplicateEnabled: boolean;
+  cloudMinimaxEnabled: boolean;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+const DEFAULT_VIDEO_SETTINGS: VideoProviderSettings = {
+  cloudReplicateEnabled: true,
+  cloudMinimaxEnabled: false,
+  updatedBy: null,
+  updatedAt: null,
+};
+
+export async function fetchVideoProviderSettings(env: {
+  SUPABASE_URL: string;
+  SUPABASE_SERVICE_ROLE_KEY: string;
+}): Promise<VideoProviderSettings> {
+  try {
+    const res = await fetch(
+      `${env.SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/santa_settings?id=eq.1&limit=1`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+          "Content-Type": "application/json",
+        },
+      },
+    );
+    if (!res.ok) return DEFAULT_VIDEO_SETTINGS;
+    const rows = (await res.json()) as Array<{
+      cloud_replicate_enabled?: boolean;
+      cloud_minimax_enabled?: boolean;
+      updated_by?: string | null;
+      updated_at?: string | null;
+    }>;
+    const row = rows[0];
+    if (!row) return DEFAULT_VIDEO_SETTINGS;
+    return {
+      cloudReplicateEnabled: Boolean(row.cloud_replicate_enabled),
+      cloudMinimaxEnabled: Boolean(row.cloud_minimax_enabled),
+      updatedBy: row.updated_by ?? null,
+      updatedAt: row.updated_at ?? null,
+    };
+  } catch {
+    return DEFAULT_VIDEO_SETTINGS;
+  }
+}
+
+export async function triggerGitHubWorker(
+  env: { GITHUB_DISPATCH_TOKEN?: string; GITHUB_REPO?: string },
+  jobId: string,
+): Promise<boolean> {
+  if (!env.GITHUB_DISPATCH_TOKEN || !env.GITHUB_REPO) return false;
 
   try {
     const res = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/dispatches`, {
@@ -348,11 +400,14 @@ async function triggerGitHubWorker(env: WorkerEnv, jobId: string): Promise<void>
           jobId,
         }),
       );
+      return false;
     }
+    return true;
   } catch (err) {
     console.error(
       JSON.stringify({ event: "github_dispatch_error", error: String(err), jobId }),
     );
+    return false;
   }
 }
 
@@ -523,18 +578,23 @@ async function handleCreateVideo(
   }
 
   const origin = new URL(request.url).origin;
-  ctx.waitUntil(
-    Promise.all([
-      sendQueuedEmail(env, {
-        to: auth.user.email,
-        childName,
-        jobId: row.id,
-        durationMode,
-        origin,
-      }),
-      triggerGitHubWorker(env, row.id),
-    ]),
-  );
+  const providerSettings = await fetchVideoProviderSettings(env);
+  const cloudEnabled =
+    providerSettings.cloudReplicateEnabled || providerSettings.cloudMinimaxEnabled;
+
+  const backgroundTasks: Array<Promise<unknown>> = [
+    sendQueuedEmail(env, {
+      to: auth.user.email,
+      childName,
+      jobId: row.id,
+      durationMode,
+      origin,
+    }),
+  ];
+  if (cloudEnabled) {
+    backgroundTasks.push(triggerGitHubWorker(env, row.id));
+  }
+  ctx.waitUntil(Promise.all(backgroundTasks));
 
   return json(
     {
@@ -661,6 +721,20 @@ export default {
     }
 
     if (pathname === "/api/config" && request.method === "GET") {
+      const providerSettings = await fetchVideoProviderSettings(env);
+      let activeProvider = "comfyui";
+      let activeDisplayName = "Local GPU Queue (ComfyUI)";
+      if (providerSettings.cloudReplicateEnabled && providerSettings.cloudMinimaxEnabled) {
+        activeProvider = "replicate+minimax";
+        activeDisplayName = "Cloud Queue (Replicate -> MiniMax failover)";
+      } else if (providerSettings.cloudReplicateEnabled) {
+        activeProvider = "replicate";
+        activeDisplayName = "Cloud Queue (Replicate)";
+      } else if (providerSettings.cloudMinimaxEnabled) {
+        activeProvider = "minimax";
+        activeDisplayName = "Cloud Queue (MiniMax)";
+      }
+
       return json({
         version: serverPkg.version,
         llm: {
@@ -668,8 +742,8 @@ export default {
           model: env.OPENAI_MODEL || "gemini-2.5-flash",
         },
         video: {
-          provider: env.JOB_TARGET_PROVIDER || "any",
-          displayName: "North Pole GPU Queue",
+          provider: activeProvider,
+          displayName: activeDisplayName,
         },
         postprocess: {
           outroEnabled: true,

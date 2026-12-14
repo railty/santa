@@ -193,6 +193,35 @@ export async function setAdminCouponActive(
   });
 }
 
+export interface AdminVideoSettings {
+  cloudReplicateEnabled: boolean;
+  cloudMinimaxEnabled: boolean;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+export async function fetchAdminSettings(): Promise<{ settings: AdminVideoSettings }> {
+  return adminFetch<{ settings: AdminVideoSettings }>("/api/admin/settings");
+}
+
+export async function updateAdminSettings(input: {
+  cloudReplicateEnabled: boolean;
+  cloudMinimaxEnabled: boolean;
+}): Promise<{
+  settings: AdminVideoSettings;
+  triggeredCloudWorker: boolean;
+  queuedCount: number;
+}> {
+  return adminFetch<{
+    settings: AdminVideoSettings;
+    triggeredCloudWorker: boolean;
+    queuedCount: number;
+  }>("/api/admin/settings", {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
 export async function fetchAdminJobs(
   status: "all" | "queued" | "running" | "completed" | "failed" = "all",
   limit = 100,

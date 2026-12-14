@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { config, type QueueTargetProvider } from "../config.js";
+import { getVideoProviderSettings } from "../jobs/supabaseQueue.js";
 import { getVideoProvider } from "../providers/index.js";
 import { supabaseAdmin } from "../services/supabase.js";
 import { startSupabaseWorkerLoop } from "./processJob.js";
@@ -11,6 +12,7 @@ function parseArgs(argv: string[]) {
   let pollIntervalMs: number | undefined;
   let once = false;
   let drain = false;
+  let cloudMode = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -18,6 +20,8 @@ function parseArgs(argv: string[]) {
       once = true;
     } else if (arg === "--drain") {
       drain = true;
+    } else if (arg === "--cloud") {
+      cloudMode = true;
     } else if (arg === "--provider" && argv[i + 1]) {
       const val = argv[++i].toLowerCase();
       if (val === "comfyui") providerFilter = ["any", "comfyui"];
@@ -32,15 +36,18 @@ function parseArgs(argv: string[]) {
     }
   }
 
-  return { providerFilter, workerId, pollIntervalMs, once, drain };
+  return { providerFilter, workerId, pollIntervalMs, once, drain, cloudMode };
 }
 
-async function runPreflightChecks(): Promise<boolean> {
+async function runPreflightChecks(cloudMode: boolean): Promise<boolean> {
   let ok = true;
-  const provider = getVideoProvider();
 
   console.log("==========================================================");
-  console.log("  Santa's Video Workshop — Standalone Local Worker (Option B)");
+  console.log(
+    cloudMode
+      ? "  Santa's Video Workshop — Cloud Video Worker (Supabase-Routed)"
+      : "  Santa's Video Workshop — Standalone Local Worker (Option B)",
+  );
   console.log("==========================================================");
 
   // 1. Supabase connectivity
@@ -58,29 +65,55 @@ async function runPreflightChecks(): Promise<boolean> {
   }
 
   // 2. Video provider check
-  if (provider.name === "comfyui") {
-    try {
-      const res = await fetch(`${config.video.comfyui.url}/system_stats`, {
-        signal: AbortSignal.timeout(4000),
-      });
-      if (res.ok) {
-        console.log(`  [OK]   ComfyUI: reachable at ${config.video.comfyui.url} (mode: ${config.video.comfyui.mode})`);
-      } else {
-        console.warn(`  [WARN] ComfyUI: HTTP ${res.status} at ${config.video.comfyui.url} (start ComfyUI before jobs arrive)`);
+  if (cloudMode) {
+    const settings = await getVideoProviderSettings();
+    const enabledList: string[] = [];
+    if (settings.cloudReplicateEnabled) enabledList.push("replicate");
+    if (settings.cloudMinimaxEnabled) enabledList.push("minimax");
+
+    if (enabledList.length === 0) {
+      console.log(
+        "  [INFO] Cloud routing: OFF (both Replicate & MiniMax unchecked — local ComfyUI queue mode)",
+      );
+    } else {
+      console.log(`  [OK]   Cloud routing: [${enabledList.join(" -> ")}]`);
+      if (settings.cloudReplicateEnabled) {
+        console.log(
+          `  [${config.video.replicate.apiToken ? "OK" : "WARN"}]   Replicate API token: ${config.video.replicate.apiToken ? "configured" : "MISSING"}`,
+        );
       }
-    } catch {
-      console.warn(`  [WARN] ComfyUI: not reachable at ${config.video.comfyui.url} yet (will fail jobs until started)`);
+      if (settings.cloudMinimaxEnabled) {
+        console.log(
+          `  [${config.video.minimax.apiKey ? "OK" : "WARN"}]   MiniMax API key: ${config.video.minimax.apiKey ? "configured" : "MISSING"}`,
+        );
+      }
     }
-  } else if (provider.name === "minimax") {
-    console.log(
-      `  [${config.video.minimax.apiKey ? "OK" : "FAIL"}]   Video: ${provider.displayName}`,
-    );
-    if (!config.video.minimax.apiKey) ok = false;
   } else {
-    console.log(
-      `  [${config.video.replicate.apiToken ? "OK" : "FAIL"}]   Video: ${provider.displayName}`,
-    );
-    if (!config.video.replicate.apiToken) ok = false;
+    const provider = getVideoProvider();
+    if (provider.name === "comfyui") {
+      try {
+        const res = await fetch(`${config.video.comfyui.url}/system_stats`, {
+          signal: AbortSignal.timeout(4000),
+        });
+        if (res.ok) {
+          console.log(`  [OK]   ComfyUI: reachable at ${config.video.comfyui.url} (mode: ${config.video.comfyui.mode})`);
+        } else {
+          console.warn(`  [WARN] ComfyUI: HTTP ${res.status} at ${config.video.comfyui.url} (start ComfyUI before jobs arrive)`);
+        }
+      } catch {
+        console.warn(`  [WARN] ComfyUI: not reachable at ${config.video.comfyui.url} yet (will fail jobs until started)`);
+      }
+    } else if (provider.name === "minimax") {
+      console.log(
+        `  [${config.video.minimax.apiKey ? "OK" : "FAIL"}]   Video: ${provider.displayName}`,
+      );
+      if (!config.video.minimax.apiKey) ok = false;
+    } else {
+      console.log(
+        `  [${config.video.replicate.apiToken ? "OK" : "FAIL"}]   Video: ${provider.displayName}`,
+      );
+      if (!config.video.replicate.apiToken) ok = false;
+    }
   }
 
   // 3. ffmpeg check
@@ -114,7 +147,7 @@ async function runPreflightChecks(): Promise<boolean> {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const healthy = await runPreflightChecks();
+  const healthy = await runPreflightChecks(args.cloudMode);
   if (!healthy) {
     console.error("[worker] Pre-flight checks failed. Fix the [FAIL] items above and retry.");
     process.exit(1);
@@ -125,6 +158,7 @@ async function main() {
   const handle = startSupabaseWorkerLoop({
     workerId: args.workerId,
     providers: args.providerFilter,
+    cloudMode: args.cloudMode,
     pollIntervalMs: args.pollIntervalMs,
     once: args.once,
     drain: args.drain,

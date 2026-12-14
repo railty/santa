@@ -217,6 +217,7 @@ export async function updateSupabaseJob(
   patch: Partial<
     Pick<
       SantaVideoJobRow,
+      | "provider"
       | "status"
       | "stage"
       | "progress"
@@ -400,4 +401,84 @@ export async function refundSupabaseJob(
   }
 
   return data as RefundJobResult;
+}
+
+export interface VideoProviderSettings {
+  cloudReplicateEnabled: boolean;
+  cloudMinimaxEnabled: boolean;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+const DEFAULT_VIDEO_SETTINGS: VideoProviderSettings = {
+  cloudReplicateEnabled: true,
+  cloudMinimaxEnabled: false,
+  updatedBy: null,
+  updatedAt: null,
+};
+
+export async function getVideoProviderSettings(): Promise<VideoProviderSettings> {
+  if (!supabaseAdmin) return DEFAULT_VIDEO_SETTINGS;
+
+  const { data, error } = await supabaseAdmin
+    .from("santa_settings")
+    .select("cloud_replicate_enabled,cloud_minimax_enabled,updated_by,updated_at")
+    .eq("id", 1)
+    .maybeSingle();
+
+  if (error || !data) {
+    if (error) {
+      console.warn(`[supabaseQueue] failed to read santa_settings: ${error.message}`);
+    }
+    return DEFAULT_VIDEO_SETTINGS;
+  }
+
+  return {
+    cloudReplicateEnabled: Boolean(data.cloud_replicate_enabled),
+    cloudMinimaxEnabled: Boolean(data.cloud_minimax_enabled),
+    updatedBy: (data.updated_by as string | null) ?? null,
+    updatedAt: (data.updated_at as string | null) ?? null,
+  };
+}
+
+export async function updateVideoProviderSettings(params: {
+  cloudReplicateEnabled: boolean;
+  cloudMinimaxEnabled: boolean;
+  updatedBy: string;
+}): Promise<VideoProviderSettings> {
+  const client = requireAdmin();
+  const { data, error } = await client
+    .from("santa_settings")
+    .upsert(
+      {
+        id: 1,
+        cloud_replicate_enabled: params.cloudReplicateEnabled,
+        cloud_minimax_enabled: params.cloudMinimaxEnabled,
+        updated_by: params.updatedBy,
+      },
+      { onConflict: "id" },
+    )
+    .select("cloud_replicate_enabled,cloud_minimax_enabled,updated_by,updated_at")
+    .single();
+
+  if (error || !data) {
+    throw new Error(error?.message || "Failed to update santa_settings");
+  }
+
+  return {
+    cloudReplicateEnabled: Boolean(data.cloud_replicate_enabled),
+    cloudMinimaxEnabled: Boolean(data.cloud_minimax_enabled),
+    updatedBy: (data.updated_by as string | null) ?? null,
+    updatedAt: (data.updated_at as string | null) ?? null,
+  };
+}
+
+export async function countQueuedSupabaseJobs(): Promise<number> {
+  if (!supabaseAdmin) return 0;
+  const { count, error } = await supabaseAdmin
+    .from(TABLE)
+    .select("id", { count: "exact", head: true })
+    .eq("status", "queued");
+  if (error) return 0;
+  return count ?? 0;
 }

@@ -10,8 +10,8 @@
   .\start-local-worker.ps1 -Provider comfyui -PollMs 5000
 #>
 param(
-  [ValidateSet("", "comfyui", "replicate", "any")]
-  [string]$Provider = "",
+  [ValidateSet("", "comfyui", "minimax", "replicate", "any")]
+  [string]$Provider = "comfyui",
   [switch]$Once,
   [switch]$Drain,
   [int]$PollMs = 0,
@@ -22,7 +22,7 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ServerDir = Join-Path $RepoRoot "server"
 
-if ($Provider -eq "comfyui" -or $Provider -eq "replicate") {
+if ($Provider -eq "comfyui" -or $Provider -eq "minimax" -or $Provider -eq "replicate") {
   $env:VIDEO_PROVIDER = $Provider
 }
 
