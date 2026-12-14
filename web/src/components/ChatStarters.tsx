@@ -23,12 +23,12 @@ const STARTER_EXAMPLES: readonly StarterExample[] = [
   },
   {
     id: "mia",
-    sceneId: "toy_workshop",
-    sceneLabel: "Busy Toy Workshop",
-    thumbnail: "/scenes/toy_workshop.jpg",
-    shortPrompt: "Mia, 7 — loves drawing & building Lego castles, always shares with friends",
+    sceneId: "cookie_kitchen",
+    sceneLabel: "Mrs. Claus's Cookie Kitchen",
+    thumbnail: "/scenes/cookie_kitchen.jpg",
+    shortPrompt: "Mia, 7 — loves drawing & baking cookies, always shares with friends",
     fullPrompt:
-      "Mia, 7 years old girl, she has been so kind and helpful this year, loves drawing and building Lego castles, and always shares with her friends",
+      "Mia, 7 years old girl, she has been so kind and helpful this year, loves drawing and baking cookies, and always shares with her friends",
   },
   {
     id: "leo",
@@ -61,15 +61,15 @@ export function ChatStarters() {
             onClick={() => void sendMessage(example.fullPrompt, example.sceneId)}
             className="group flex flex-row items-center gap-3 overflow-hidden rounded-xl border border-slate-200 bg-white p-2 text-left shadow-2xs transition hover:border-amber-400/70 hover:shadow-md disabled:opacity-50 sm:flex-col sm:items-stretch sm:gap-0 sm:p-0 dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-amber-400/50 dark:hover:bg-white/[0.07]"
           >
-            <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-slate-900 sm:h-auto sm:w-full sm:aspect-[4/3] sm:rounded-none">
+            <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-slate-900 sm:h-20 sm:w-full sm:rounded-none">
               <img
                 src={example.thumbnail}
                 alt={example.sceneLabel}
                 loading="lazy"
-                className="h-full w-full object-cover object-top transition duration-300 group-hover:scale-[1.04]"
+                className="h-full w-full object-cover object-[center_22%] transition duration-300 group-hover:scale-[1.04]"
               />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-10 bg-gradient-to-t from-black/75 to-transparent sm:block" />
-              <span className="absolute bottom-1.5 left-2 hidden rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-medium text-amber-200 backdrop-blur-xs sm:inline-block">
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-8 bg-gradient-to-t from-black/75 to-transparent sm:block" />
+              <span className="absolute bottom-1 left-2 hidden rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-medium text-amber-200 backdrop-blur-xs sm:inline-block">
                 {example.sceneLabel}
               </span>
             </div>
