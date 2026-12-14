@@ -65,5 +65,5 @@ jobs:
           R2_BUCKET: ${{ vars.R2_BUCKET || 'santa' }}
           DOGGY_EMAIL_USERNAME: ${{ secrets.DOGGY_EMAIL_USERNAME }}
           DOGGY_EMAIL_API_KEY: ${{ secrets.DOGGY_EMAIL_API_KEY }}
-          APP_BASE_URL: ${{ vars.APP_BASE_URL || 'https://santa-workshop.zxning.workers.dev' }}
+          APP_BASE_URL: ${{ vars.APP_BASE_URL || 'https://meetsanta.app' }}
         run: npx tsx src/worker/index.ts --cloud --drain --worker-id "gha-${{ github.run_id }}"

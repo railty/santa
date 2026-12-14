@@ -4,6 +4,14 @@
   "main": "cloudflare/src/index.ts",
   "compatibility_date": "2026-12-12",
 
+  // Custom domain managed by Wrangler
+  "routes": [
+    {
+      "pattern": "meetsanta.app",
+      "custom_domain": true
+    }
+  ],
+
   // Bundle Markdown prompt templates at build time
   "rules": [
     {
@@ -41,6 +49,7 @@
 
   // Non-secret runtime defaults (override secrets via `wrangler secret put`)
   "vars": {
+    "APP_BASE_URL": "https://meetsanta.app",
     "SUPABASE_URL": "https://eourbalwyptvdzyeuscc.supabase.co",
     "JOB_TARGET_PROVIDER": "any",
     "OPENAI_BASE_URL": "https://generativelanguage.googleapis.com/v1beta/openai",
