@@ -1,5 +1,10 @@
 import { create } from "zustand";
-import { fetchCredits, redeemCouponCode } from "../api/client";
+import {
+  confirmStripeTopup,
+  createStripeCheckout,
+  fetchCredits,
+  redeemCouponCode,
+} from "../api/client";
 import type { CreditLedgerItem, CreditPricing, DurationMode, SantaScriptDraft } from "../types";
 
 export interface InsufficientCreditContext {
@@ -23,7 +28,10 @@ export function formatCents(cents: number): string {
 
 interface CreditsState {
   balanceCents: number;
+  paidBalanceCents: number;
+  promoBalanceCents: number;
   hasWallet: boolean;
+  stripeEnabled: boolean;
   pricing: CreditPricing;
   ledger: CreditLedgerItem[];
   loading: boolean;
@@ -35,6 +43,10 @@ interface CreditsState {
   redeemError: string | null;
   redeemSuccess: { code: string; amountCents: number } | null;
 
+  topupLoadingCents: number | null;
+  topupError: string | null;
+  topupSuccess: { amountCents: number } | null;
+
   loadCredits: () => Promise<void>;
   setBalanceCents: (cents: number) => void;
   getPriceForDuration: (mode: DurationMode) => number;
@@ -42,11 +54,16 @@ interface CreditsState {
   closeCreditsModal: () => void;
   clearRedeemFeedback: () => void;
   redeemCoupon: (code: string) => Promise<boolean>;
+  startStripeTopup: (amountCents: number) => Promise<void>;
+  confirmStripeTopupSession: (sessionId: string) => Promise<boolean>;
 }
 
 export const useCreditsStore = create<CreditsState>((set, get) => ({
   balanceCents: DEFAULT_PRICING.welcomeCreditCents,
+  paidBalanceCents: 0,
+  promoBalanceCents: DEFAULT_PRICING.welcomeCreditCents,
   hasWallet: false,
+  stripeEnabled: false,
   pricing: DEFAULT_PRICING,
   ledger: [],
   loading: false,
@@ -58,13 +75,22 @@ export const useCreditsStore = create<CreditsState>((set, get) => ({
   redeemError: null,
   redeemSuccess: null,
 
+  topupLoadingCents: null,
+  topupError: null,
+  topupSuccess: null,
+
   loadCredits: async () => {
     set({ loading: true });
     try {
       const summary = await fetchCredits();
+      const paid = summary.paidBalanceCents ?? 0;
+      const promo = summary.promoBalanceCents ?? Math.max(0, summary.balanceCents - paid);
       set({
         balanceCents: summary.balanceCents,
+        paidBalanceCents: paid,
+        promoBalanceCents: promo,
         hasWallet: summary.hasWallet,
+        stripeEnabled: Boolean(summary.stripeEnabled),
         pricing: summary.pricing ?? DEFAULT_PRICING,
         ledger: summary.ledger ?? [],
         loading: false,
@@ -88,6 +114,7 @@ export const useCreditsStore = create<CreditsState>((set, get) => ({
       insufficientContext: insufficient,
       redeemError: null,
       redeemSuccess: null,
+      topupError: null,
     }),
 
   closeCreditsModal: () =>
@@ -96,9 +123,12 @@ export const useCreditsStore = create<CreditsState>((set, get) => ({
       insufficientContext: null,
       redeemError: null,
       redeemSuccess: null,
+      topupError: null,
+      topupSuccess: null,
     }),
 
-  clearRedeemFeedback: () => set({ redeemError: null, redeemSuccess: null }),
+  clearRedeemFeedback: () =>
+    set({ redeemError: null, redeemSuccess: null, topupError: null, topupSuccess: null }),
 
   redeemCoupon: async (rawCode) => {
     const code = rawCode.trim().toUpperCase();
@@ -119,7 +149,7 @@ export const useCreditsStore = create<CreditsState>((set, get) => ({
         redeeming: false,
         redeemSuccess: { code: result.code, amountCents: result.amountCents },
       });
-      // Refresh full ledger in background
+      // Refresh full ledger & split in background
       void get().loadCredits();
       return true;
     } catch (err) {
@@ -127,6 +157,41 @@ export const useCreditsStore = create<CreditsState>((set, get) => ({
         redeeming: false,
         redeemError: err instanceof Error ? err.message : "Failed to redeem coupon code",
         redeemSuccess: null,
+      });
+      return false;
+    }
+  },
+
+  startStripeTopup: async (amountCents) => {
+    set({ topupLoadingCents: amountCents, topupError: null, topupSuccess: null });
+    try {
+      const { url } = await createStripeCheckout(amountCents);
+      window.location.assign(url);
+    } catch (err) {
+      set({
+        topupLoadingCents: null,
+        topupError: err instanceof Error ? err.message : "Failed to start Stripe Checkout",
+      });
+    }
+  },
+
+  confirmStripeTopupSession: async (sessionId) => {
+    set({ topupError: null, topupSuccess: null, modalOpen: true });
+    try {
+      const res = await confirmStripeTopup(sessionId);
+      const paid = res.paidBalanceCents ?? get().paidBalanceCents;
+      set({
+        balanceCents: res.balanceCents,
+        paidBalanceCents: paid,
+        promoBalanceCents: Math.max(0, res.balanceCents - paid),
+        hasWallet: true,
+        topupSuccess: { amountCents: res.amountCents },
+      });
+      void get().loadCredits();
+      return true;
+    } catch (err) {
+      set({
+        topupError: err instanceof Error ? err.message : "Could not verify card payment yet",
       });
       return false;
     }

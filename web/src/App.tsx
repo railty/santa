@@ -84,17 +84,40 @@ function WorkshopApp({ route }: { route: WorkshopRoute }) {
 
   const activeSection = useUiStore((s) => s.activeSection);
   const loadCredits = useCreditsStore((s) => s.loadCredits);
+  const confirmStripeTopupSession = useCreditsStore((s) => s.confirmStripeTopupSession);
   const loadJobs = useVideosStore((s) => s.loadJobs);
   const clearJobs = useVideosStore((s) => s.clearJobs);
   const hasLoadedJobs = useVideosStore((s) => s.hasLoaded);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const prevRouteRef = useRef<WorkshopRoute | null>(null);
+  const handledStripeSessionRef = useRef<string | null>(null);
 
   useEffect(() => {
     void loadConfig();
     void initAuth();
   }, [loadConfig, initAuth]);
+
+  // Handle redirect back from Stripe Checkout (?topup=success&session_id=cs_...)
+  useEffect(() => {
+    if (!authInitialized || isAnonymous) return;
+    const params = new URLSearchParams(window.location.search);
+    const topupStatus = params.get("topup");
+    const sessionId = params.get("session_id");
+    if (!topupStatus) return;
+
+    // Clean Stripe params from the address bar immediately
+    params.delete("topup");
+    params.delete("session_id");
+    const nextSearch = params.toString();
+    const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", cleanUrl);
+
+    if (topupStatus === "success" && sessionId && handledStripeSessionRef.current !== sessionId) {
+      handledStripeSessionRef.current = sessionId;
+      void confirmStripeTopupSession(sessionId);
+    }
+  }, [authInitialized, isAnonymous, confirmStripeTopupSession]);
 
   // Keep UI section & selected video synchronized with browser URL (initial load & Back/Forward).
   useEffect(() => {

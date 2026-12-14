@@ -1,4 +1,5 @@
 import { fetchVideoProviderSettings, triggerGitHubWorker } from "./index";
+import { createStripeRefund } from "./stripe";
 
 export interface AdminEnv {
   SUPABASE_URL: string;
@@ -7,6 +8,32 @@ export interface AdminEnv {
   R2_PUBLIC_BASE_URL?: string;
   GITHUB_DISPATCH_TOKEN?: string;
   GITHUB_REPO?: string;
+  STRIPE_SECRET_KEY?: string;
+}
+
+interface StripePaymentRow {
+  id: string;
+  user_id: string;
+  user_email: string | null;
+  stripe_session_id: string;
+  stripe_payment_intent_id: string | null;
+  stripe_charge_id: string | null;
+  amount_cents: number;
+  refunded_cents: number;
+  currency: string;
+  status: "completed" | "partially_refunded" | "refunded";
+  last_refund_id: string | null;
+  last_refund_reason: string | null;
+  last_refunded_by: string | null;
+  last_refunded_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface WalletBalanceRow {
+  user_id: string;
+  balance_cents: number;
+  paid_balance_cents: number;
 }
 
 interface VerifiedAdmin {
@@ -636,6 +663,212 @@ export async function handleAdminRequest(
 
     const rows = (await res.json()) as AdminVideoJobRow[];
     return json({ jobs: rows.map((row) => mapAdminJob(row, env)) });
+  }
+
+  // GET /api/admin/payments
+  if (pathname === "/api/admin/payments" && request.method === "GET") {
+    const paymentsRes = await fetch(
+      `${baseUrl}/rest/v1/santa_stripe_payments?order=created_at.desc&limit=200`,
+      { headers: supabaseHeaders(env) },
+    );
+
+    if (!paymentsRes.ok) {
+      return json({ error: "Failed to load Stripe payments" }, 500);
+    }
+
+    const payments = (await paymentsRes.json()) as StripePaymentRow[];
+    const userIds = Array.from(new Set(payments.map((p) => p.user_id)));
+
+    const walletMap = new Map<string, WalletBalanceRow>();
+    if (userIds.length > 0) {
+      const inClause = userIds.map((id) => encodeURIComponent(id)).join(",");
+      const walletsRes = await fetch(
+        `${baseUrl}/rest/v1/santa_credit_wallets?user_id=in.(${inClause})&select=user_id,balance_cents,paid_balance_cents`,
+        { headers: supabaseHeaders(env) },
+      );
+      if (walletsRes.ok) {
+        const wallets = (await walletsRes.json()) as WalletBalanceRow[];
+        for (const w of wallets) {
+          walletMap.set(w.user_id, w);
+        }
+      }
+    }
+
+    return json({
+      stripeConfigured: Boolean(env.STRIPE_SECRET_KEY?.trim()),
+      payments: payments.map((p) => {
+        const wallet = walletMap.get(p.user_id);
+        const walletBalanceCents = wallet?.balance_cents ?? 0;
+        const walletPaidBalanceCents = wallet?.paid_balance_cents ?? 0;
+        const remainingPaymentCents = Math.max(0, p.amount_cents - p.refunded_cents);
+        const maxRefundableCents = Math.min(remainingPaymentCents, walletPaidBalanceCents);
+        return {
+          id: p.id,
+          userId: p.user_id,
+          userEmail: p.user_email,
+          stripeSessionId: p.stripe_session_id,
+          stripePaymentIntentId: p.stripe_payment_intent_id,
+          stripeChargeId: p.stripe_charge_id,
+          amountCents: p.amount_cents,
+          refundedCents: p.refunded_cents,
+          remainingPaymentCents,
+          walletBalanceCents,
+          walletPaidBalanceCents,
+          walletPromoBalanceCents: Math.max(0, walletBalanceCents - walletPaidBalanceCents),
+          maxRefundableCents,
+          currency: p.currency,
+          status: p.status,
+          lastRefundId: p.last_refund_id,
+          lastRefundReason: p.last_refund_reason,
+          lastRefundedBy: p.last_refunded_by,
+          lastRefundedAt: p.last_refunded_at,
+          createdAt: p.created_at,
+        };
+      }),
+    });
+  }
+
+  // POST /api/admin/payments/:id/refund
+  const refundMatch = pathname.match(/^\/api\/admin\/payments\/([^/]+)\/refund$/);
+  if (refundMatch && request.method === "POST") {
+    const secretKey = env.STRIPE_SECRET_KEY?.trim();
+    if (!secretKey) {
+      return json({ error: "STRIPE_SECRET_KEY is not configured." }, 503);
+    }
+
+    const paymentId = decodeURIComponent(refundMatch[1]);
+    let body: { amountCents?: number; reason?: string } = {};
+    try {
+      body = (await request.json()) as typeof body;
+    } catch {
+      body = {};
+    }
+
+    const paymentRes = await fetch(
+      `${baseUrl}/rest/v1/santa_stripe_payments?id=eq.${encodeURIComponent(paymentId)}`,
+      { headers: supabaseHeaders(env) },
+    );
+    if (!paymentRes.ok) {
+      return json({ error: "Failed to look up payment" }, 500);
+    }
+    const paymentRows = (await paymentRes.json()) as StripePaymentRow[];
+    const payment = paymentRows[0];
+    if (!payment) {
+      return json({ error: "Payment not found" }, 404);
+    }
+    if (!payment.stripe_payment_intent_id) {
+      return json(
+        { error: "This payment does not have a Stripe PaymentIntent ID on file." },
+        400,
+      );
+    }
+
+    const walletRes = await fetch(
+      `${baseUrl}/rest/v1/santa_credit_wallets?user_id=eq.${encodeURIComponent(payment.user_id)}&select=user_id,balance_cents,paid_balance_cents`,
+      { headers: supabaseHeaders(env) },
+    );
+    const walletRows = walletRes.ok ? ((await walletRes.json()) as WalletBalanceRow[]) : [];
+    const wallet = walletRows[0] ?? {
+      user_id: payment.user_id,
+      balance_cents: 0,
+      paid_balance_cents: 0,
+    };
+
+    const remainingPaymentCents = Math.max(0, payment.amount_cents - payment.refunded_cents);
+    const maxRefundableCents = Math.min(remainingPaymentCents, wallet.paid_balance_cents);
+
+    if (maxRefundableCents <= 0) {
+      return json(
+        {
+          error:
+            remainingPaymentCents <= 0
+              ? "This payment has already been fully refunded."
+              : "User has $0.00 in refundable card credits remaining (coupon/welcome credits cannot be refunded to a card).",
+        },
+        400,
+      );
+    }
+
+    const requestedCents =
+      typeof body.amountCents === "number" && Number.isFinite(body.amountCents)
+        ? Math.round(body.amountCents)
+        : maxRefundableCents;
+
+    if (requestedCents <= 0 || requestedCents > maxRefundableCents) {
+      return json(
+        {
+          error: `Refund amount must be between $0.01 and $${(maxRefundableCents / 100).toFixed(2)} (card-funded balance only).`,
+          maxRefundableCents,
+        },
+        400,
+      );
+    }
+
+    const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 300) : "";
+
+    let stripeRefund;
+    try {
+      stripeRefund = await createStripeRefund(secretKey, {
+        paymentIntentId: payment.stripe_payment_intent_id,
+        amountCents: requestedCents,
+        reason: reason || undefined,
+        adminEmail: auth.admin.email,
+        paymentId: payment.id,
+        idempotencyKey: `santa-refund-${payment.id}-${payment.refunded_cents}-${requestedCents}`,
+      });
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          event: "stripe_admin_refund_failed",
+          paymentId: payment.id,
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+      return json(
+        { error: err instanceof Error ? err.message : "Stripe refund request failed" },
+        502,
+      );
+    }
+
+    const rpcRes = await fetch(`${baseUrl}/rest/v1/rpc/santa_record_stripe_refund`, {
+      method: "POST",
+      headers: supabaseHeaders(env),
+      body: JSON.stringify({
+        p_payment_id: payment.id,
+        p_refund_cents: requestedCents,
+        p_stripe_refund_id: stripeRefund.id,
+        p_reason: reason || "Admin card refund",
+        p_admin_email: auth.admin.email,
+        p_allow_clamp: false,
+      }),
+    });
+
+    if (!rpcRes.ok) {
+      const errText = await rpcRes.text().catch(() => "");
+      console.error(
+        JSON.stringify({
+          event: "stripe_refund_rpc_failed_after_stripe_call",
+          paymentId: payment.id,
+          stripeRefundId: stripeRefund.id,
+          errText,
+        }),
+      );
+      return json(
+        {
+          error: `Stripe refund ${stripeRefund.id} succeeded, but failed to update local ledger. Please check Supabase.`,
+          stripeRefundId: stripeRefund.id,
+        },
+        500,
+      );
+    }
+
+    const rpcData = (await rpcRes.json()) as Record<string, unknown>;
+    return json({
+      ok: true,
+      stripeRefundId: stripeRefund.id,
+      stripeStatus: stripeRefund.status,
+      ...rpcData,
+    });
   }
 
   return json({ error: "Admin endpoint not found" }, 404);

@@ -7,6 +7,14 @@ import {
   handleSupportSubmit,
   handleSupportTickets,
 } from "./support";
+import {
+  createStripeCheckoutSession,
+  extractPaymentIntentAndCharge,
+  retrieveStripeCheckoutSession,
+  verifyStripeWebhookSignature,
+  type StripeCheckoutSession,
+  type StripeEvent,
+} from "./stripe";
 
 interface WorkerEnv extends Env {
   ADMIN_EMAILS?: string;
@@ -15,6 +23,8 @@ interface WorkerEnv extends Env {
   GITHUB_SUPPORT_TOKEN?: string;
   GITHUB_TOKEN?: string;
   GITHUB_BRANCH?: string;
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
 }
 
 type DurationMode = "15s" | "30s";
@@ -213,7 +223,302 @@ async function handleGetCredits(request: Request, env: WorkerEnv): Promise<Respo
   return json({
     ...summary,
     isAnonymous: user ? user.isAnonymous : true,
+    stripeEnabled: Boolean(env.STRIPE_SECRET_KEY?.trim()),
   });
+}
+
+async function fetchAllowedTopupCents(env: WorkerEnv): Promise<number[]> {
+  try {
+    const res = await fetch(
+      `${env.SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/santa_credit_config?id=eq.1&select=allowed_topup_cents`,
+      { headers: supabaseHeaders(env) },
+    );
+    if (res.ok) {
+      const rows = (await res.json()) as Array<{ allowed_topup_cents?: number[] }>;
+      const list = rows[0]?.allowed_topup_cents;
+      if (Array.isArray(list) && list.length > 0) return list;
+    }
+  } catch {
+    // fallback below
+  }
+  return [1000, 2500, 5000, 10000];
+}
+
+async function recordStripeSessionTopup(
+  env: WorkerEnv,
+  session: StripeCheckoutSession,
+  fallbackUser?: { id: string; email: string },
+): Promise<{
+  ok: boolean;
+  alreadyRecorded?: boolean;
+  paymentId?: string;
+  amountCents?: number;
+  balanceCents?: number;
+  paidBalanceCents?: number;
+  error?: string;
+}> {
+  const userId = session.metadata?.user_id || session.client_reference_id || fallbackUser?.id || "";
+  const userEmail =
+    session.metadata?.user_email ||
+    session.customer_email ||
+    session.customer_details?.email ||
+    fallbackUser?.email ||
+    "";
+  const amountCents =
+    typeof session.amount_total === "number" && session.amount_total > 0
+      ? session.amount_total
+      : Number(session.metadata?.amount_cents || 0);
+
+  if (!userId || !Number.isFinite(amountCents) || amountCents <= 0) {
+    return { ok: false, error: "Invalid Stripe session metadata or amount." };
+  }
+
+  const { paymentIntentId, chargeId } = extractPaymentIntentAndCharge(session);
+
+  const rpcRes = await fetch(
+    `${env.SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/rpc/santa_record_stripe_topup`,
+    {
+      method: "POST",
+      headers: supabaseHeaders(env),
+      body: JSON.stringify({
+        p_user_id: userId,
+        p_user_email: userEmail || null,
+        p_amount_cents: Math.round(amountCents),
+        p_session_id: session.id,
+        p_payment_intent_id: paymentIntentId,
+        p_charge_id: chargeId,
+        p_currency: session.currency || "usd",
+      }),
+    },
+  );
+
+  if (!rpcRes.ok) {
+    const errText = await rpcRes.text().catch(() => "");
+    console.error(
+      JSON.stringify({ event: "stripe_topup_rpc_failed", status: rpcRes.status, errText }),
+    );
+    return { ok: false, error: "Failed to record Stripe top-up in wallet." };
+  }
+
+  return (await rpcRes.json()) as {
+    ok: boolean;
+    alreadyRecorded?: boolean;
+    paymentId?: string;
+    amountCents?: number;
+    balanceCents?: number;
+    paidBalanceCents?: number;
+    error?: string;
+  };
+}
+
+async function handleStripeCheckout(request: Request, env: WorkerEnv): Promise<Response> {
+  const secretKey = env.STRIPE_SECRET_KEY?.trim();
+  if (!secretKey) {
+    return json({ error: "Credit card top-ups are not configured yet." }, 503);
+  }
+
+  const auth = await verifyAuthenticatedUser(request, env);
+  if (!auth.ok) {
+    return json(
+      {
+        error:
+          auth.status === 403
+            ? "Please add your email or sign in with Google before topping up with a card."
+            : auth.error,
+        code: "AUTH_REQUIRED",
+      },
+      auth.status,
+    );
+  }
+
+  let body: { amountCents?: number };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return json({ error: "Invalid JSON body" }, 400);
+  }
+
+  const amountCents = typeof body.amountCents === "number" ? Math.round(body.amountCents) : 0;
+  const allowed = await fetchAllowedTopupCents(env);
+  if (!allowed.includes(amountCents)) {
+    return json(
+      { error: "Please choose one of the supported top-up amounts." },
+      400,
+    );
+  }
+
+  try {
+    const origin = new URL(request.url).origin;
+    const session = await createStripeCheckoutSession(secretKey, {
+      userId: auth.user.id,
+      userEmail: auth.user.email,
+      amountCents,
+      origin,
+    });
+
+    if (!session.url) {
+      return json({ error: "Stripe did not return a checkout URL." }, 502);
+    }
+
+    return json({ url: session.url, sessionId: session.id });
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: "stripe_checkout_create_failed",
+        error: err instanceof Error ? err.message : String(err),
+      }),
+    );
+    return json(
+      { error: err instanceof Error ? err.message : "Failed to create Stripe Checkout session" },
+      502,
+    );
+  }
+}
+
+async function handleStripeConfirm(request: Request, env: WorkerEnv): Promise<Response> {
+  const secretKey = env.STRIPE_SECRET_KEY?.trim();
+  if (!secretKey) {
+    return json({ error: "Stripe is not configured." }, 503);
+  }
+
+  const auth = await verifyAuthenticatedUser(request, env);
+  if (!auth.ok) {
+    return json({ error: auth.error, code: "AUTH_REQUIRED" }, auth.status);
+  }
+
+  let body: { sessionId?: string };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return json({ error: "Invalid JSON body" }, 400);
+  }
+
+  const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
+  if (!sessionId.startsWith("cs_")) {
+    return json({ error: "Invalid Stripe session ID." }, 400);
+  }
+
+  try {
+    const session = await retrieveStripeCheckoutSession(secretKey, sessionId);
+    const ownerId = session.metadata?.user_id || session.client_reference_id;
+    if (ownerId && ownerId !== auth.user.id) {
+      return json({ error: "This payment session belongs to a different account." }, 403);
+    }
+    if (session.payment_status !== "paid") {
+      return json(
+        { error: "Payment is not completed yet.", paymentStatus: session.payment_status },
+        409,
+      );
+    }
+
+    const recorded = await recordStripeSessionTopup(env, session, auth.user);
+    if (!recorded.ok) {
+      return json({ error: recorded.error || "Failed to credit wallet." }, 500);
+    }
+
+    return json(recorded);
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: "stripe_confirm_failed",
+        error: err instanceof Error ? err.message : String(err),
+      }),
+    );
+    return json(
+      { error: err instanceof Error ? err.message : "Failed to verify Stripe payment" },
+      502,
+    );
+  }
+}
+
+async function handleStripeWebhook(request: Request, env: WorkerEnv): Promise<Response> {
+  const webhookSecret = env.STRIPE_WEBHOOK_SECRET?.trim();
+  if (!webhookSecret) {
+    return json({ error: "Stripe webhook secret is not configured." }, 503);
+  }
+
+  const rawBody = await request.text();
+  const sigHeader = request.headers.get("Stripe-Signature");
+  const valid = await verifyStripeWebhookSignature(rawBody, sigHeader, webhookSecret);
+  if (!valid) {
+    console.warn(JSON.stringify({ event: "stripe_webhook_invalid_signature" }));
+    return json({ error: "Invalid Stripe signature" }, 400);
+  }
+
+  let event: StripeEvent;
+  try {
+    event = JSON.parse(rawBody) as StripeEvent;
+  } catch {
+    return json({ error: "Invalid JSON payload" }, 400);
+  }
+
+  if (event.type === "checkout.session.completed") {
+    const session = event.data.object as unknown as StripeCheckoutSession;
+    if (
+      session.metadata?.project === "santa" &&
+      session.payment_status === "paid"
+    ) {
+      const result = await recordStripeSessionTopup(env, session);
+      console.log(
+        JSON.stringify({
+          event: "stripe_webhook_checkout_completed",
+          sessionId: session.id,
+          ok: result.ok,
+          alreadyRecorded: result.alreadyRecorded,
+        }),
+      );
+      if (!result.ok) {
+        return json({ error: result.error || "Failed to record top-up" }, 500);
+      }
+    }
+    return json({ received: true });
+  }
+
+  if (event.type === "charge.refunded") {
+    const charge = event.data.object as {
+      id?: string;
+      payment_intent?: string | null;
+      amount_refunded?: number;
+      refunds?: { data?: Array<{ id?: string; amount?: number; reason?: string | null }> };
+    };
+    const paymentIntentId = typeof charge.payment_intent === "string" ? charge.payment_intent : null;
+    if (paymentIntentId) {
+      const baseUrl = env.SUPABASE_URL.replace(/\/+$/, "");
+      const lookupRes = await fetch(
+        `${baseUrl}/rest/v1/santa_stripe_payments?stripe_payment_intent_id=eq.${encodeURIComponent(paymentIntentId)}&select=id,amount_cents,refunded_cents`,
+        { headers: supabaseHeaders(env) },
+      );
+      if (lookupRes.ok) {
+        const rows = (await lookupRes.json()) as Array<{
+          id: string;
+          amount_cents: number;
+          refunded_cents: number;
+        }>;
+        const payment = rows[0];
+        const refunds = charge.refunds?.data ?? [];
+        if (payment && refunds.length > 0) {
+          for (const rf of refunds) {
+            if (!rf.id || typeof rf.amount !== "number" || rf.amount <= 0) continue;
+            await fetch(`${baseUrl}/rest/v1/rpc/santa_record_stripe_refund`, {
+              method: "POST",
+              headers: supabaseHeaders(env),
+              body: JSON.stringify({
+                p_payment_id: payment.id,
+                p_refund_cents: rf.amount,
+                p_stripe_refund_id: rf.id,
+                p_reason: rf.reason || "Synced from Stripe Dashboard",
+                p_admin_email: "stripe-webhook",
+                p_allow_clamp: true,
+              }),
+            });
+          }
+        }
+      }
+    }
+    return json({ received: true });
+  }
+
+  return json({ received: true });
 }
 
 async function handleRedeemCoupon(request: Request, env: WorkerEnv): Promise<Response> {
@@ -805,6 +1110,18 @@ export default {
 
     if (pathname === "/api/coupons/redeem" && request.method === "POST") {
       return handleRedeemCoupon(request, env);
+    }
+
+    if (pathname === "/api/stripe/checkout" && request.method === "POST") {
+      return handleStripeCheckout(request, env);
+    }
+
+    if (pathname === "/api/stripe/confirm" && request.method === "POST") {
+      return handleStripeConfirm(request, env);
+    }
+
+    if (pathname === "/api/stripe/webhook" && request.method === "POST") {
+      return handleStripeWebhook(request, env);
     }
 
     if (pathname === "/api/videos" && request.method === "POST") {

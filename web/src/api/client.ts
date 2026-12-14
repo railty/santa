@@ -102,6 +102,48 @@ export async function redeemCouponCode(
   return data as { ok: true; code: string; amountCents: number; balanceCents: number };
 }
 
+export async function createStripeCheckout(
+  amountCents: number,
+): Promise<{ url: string; sessionId: string }> {
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch("/api/stripe/checkout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders },
+    body: JSON.stringify({ amountCents }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || "Failed to start Stripe Checkout");
+  }
+  return data as { url: string; sessionId: string };
+}
+
+export async function confirmStripeTopup(sessionId: string): Promise<{
+  ok: true;
+  alreadyRecorded?: boolean;
+  amountCents: number;
+  balanceCents: number;
+  paidBalanceCents?: number;
+}> {
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch("/api/stripe/confirm", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders },
+    body: JSON.stringify({ sessionId }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || "Failed to confirm card payment");
+  }
+  return data as {
+    ok: true;
+    alreadyRecorded?: boolean;
+    amountCents: number;
+    balanceCents: number;
+    paidBalanceCents?: number;
+  };
+}
+
 export async function fetchJob(jobId: string): Promise<VideoJob> {
   const authHeaders = await getAuthHeaders();
   const res = await fetch(`/api/jobs/${jobId}`, { headers: authHeaders });

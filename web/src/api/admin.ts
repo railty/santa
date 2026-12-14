@@ -28,9 +28,13 @@ export interface AdminOverview {
   credits: {
     walletsCount: number;
     totalBalanceCents: number;
+    totalPaidBalanceCents?: number;
     totalSpentCents: number;
     totalWelcomeBonusCents: number;
     totalCouponRedeemedCents: number;
+    totalStripeTopupCents?: number;
+    totalStripeRefundedCents?: number;
+    stripePaymentsCount?: number;
     couponsTotal: number;
     couponsActive: number;
     couponRedemptionsCount: number;
@@ -222,10 +226,60 @@ export async function updateAdminSettings(input: {
   });
 }
 
+export interface AdminStripePayment {
+  id: string;
+  userId: string;
+  userEmail: string | null;
+  stripeSessionId: string;
+  stripePaymentIntentId: string | null;
+  stripeChargeId: string | null;
+  amountCents: number;
+  refundedCents: number;
+  remainingPaymentCents: number;
+  walletBalanceCents: number;
+  walletPaidBalanceCents: number;
+  walletPromoBalanceCents: number;
+  maxRefundableCents: number;
+  currency: string;
+  status: "completed" | "partially_refunded" | "refunded";
+  lastRefundId: string | null;
+  lastRefundReason: string | null;
+  lastRefundedBy: string | null;
+  lastRefundedAt: string | null;
+  createdAt: string;
+}
+
 export async function fetchAdminJobs(
   status: "all" | "queued" | "running" | "completed" | "failed" = "all",
   limit = 100,
 ): Promise<{ jobs: AdminJob[] }> {
   const params = new URLSearchParams({ status, limit: String(limit) });
   return adminFetch<{ jobs: AdminJob[] }>(`/api/admin/jobs?${params.toString()}`);
+}
+
+export async function fetchAdminPayments(): Promise<{
+  stripeConfigured: boolean;
+  payments: AdminStripePayment[];
+}> {
+  return adminFetch<{ stripeConfigured: boolean; payments: AdminStripePayment[] }>(
+    "/api/admin/payments",
+  );
+}
+
+export async function refundAdminPayment(
+  paymentId: string,
+  input: { amountCents: number; reason?: string },
+): Promise<{
+  ok: true;
+  stripeRefundId: string;
+  refundCents: number;
+  refundedCents: number;
+  status: "completed" | "partially_refunded" | "refunded";
+  balanceCents: number;
+  paidBalanceCents: number;
+}> {
+  return adminFetch(`/api/admin/payments/${encodeURIComponent(paymentId)}/refund`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }

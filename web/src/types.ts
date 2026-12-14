@@ -101,6 +101,7 @@ export interface CreditLedgerItem {
     | "video_refund"
     | "coupon_redeem"
     | "stripe_topup"
+    | "stripe_refund"
     | "admin_adjustment";
   referenceId: string | null;
   description: string;
@@ -109,8 +110,11 @@ export interface CreditLedgerItem {
 
 export interface CreditSummary {
   balanceCents: number;
+  paidBalanceCents?: number;
+  promoBalanceCents?: number;
   hasWallet: boolean;
   isAnonymous: boolean;
+  stripeEnabled?: boolean;
   pricing: CreditPricing;
   ledger: CreditLedgerItem[];
 }

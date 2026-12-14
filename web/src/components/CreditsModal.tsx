@@ -19,6 +19,9 @@ export function CreditsModal() {
   const open = useCreditsStore((s) => s.modalOpen);
   const closeCreditsModal = useCreditsStore((s) => s.closeCreditsModal);
   const balanceCents = useCreditsStore((s) => s.balanceCents);
+  const paidBalanceCents = useCreditsStore((s) => s.paidBalanceCents);
+  const promoBalanceCents = useCreditsStore((s) => s.promoBalanceCents);
+  const stripeEnabled = useCreditsStore((s) => s.stripeEnabled);
   const pricing = useCreditsStore((s) => s.pricing);
   const insufficientContext = useCreditsStore((s) => s.insufficientContext);
   const redeeming = useCreditsStore((s) => s.redeeming);
@@ -26,6 +29,10 @@ export function CreditsModal() {
   const redeemSuccess = useCreditsStore((s) => s.redeemSuccess);
   const redeemCoupon = useCreditsStore((s) => s.redeemCoupon);
   const clearRedeemFeedback = useCreditsStore((s) => s.clearRedeemFeedback);
+  const topupLoadingCents = useCreditsStore((s) => s.topupLoadingCents);
+  const topupError = useCreditsStore((s) => s.topupError);
+  const topupSuccess = useCreditsStore((s) => s.topupSuccess);
+  const startStripeTopup = useCreditsStore((s) => s.startStripeTopup);
 
   const authEnabled = useAuthStore((s) => s.enabled);
   const isAnonymous = useAuthStore((s) => s.isAnonymous);
@@ -104,6 +111,18 @@ export function CreditsModal() {
             <p className="mt-0.5 font-mono text-2xl font-bold text-slate-900 dark:text-white">
               {formatCents(balanceCents)}
             </p>
+            {paidBalanceCents > 0 && (
+              <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                Card: <span className="font-mono font-medium">{formatCents(paidBalanceCents)}</span>
+                {promoBalanceCents > 0 ? (
+                  <>
+                    {" "}
+                    &middot; Promo:{" "}
+                    <span className="font-mono font-medium">{formatCents(promoBalanceCents)}</span>
+                  </>
+                ) : null}
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-1 text-[11px] font-medium text-amber-700 shadow-2xs dark:bg-slate-950/60 dark:text-amber-300">
             <Sparkles className="h-3.5 w-3.5" />
@@ -161,6 +180,45 @@ export function CreditsModal() {
           <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:bg-red-950/60 dark:text-red-200">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-500 dark:text-red-400" />
             <span>{redeemError}</span>
+          </div>
+        )}
+
+        {/* Stripe top-up success */}
+        {topupSuccess && (
+          <div className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-50 px-3.5 py-3 text-xs text-emerald-800 dark:border-emerald-400/25 dark:bg-emerald-500/10 dark:text-emerald-200">
+            <div className="flex items-start gap-2">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <div>
+                <p className="font-semibold">
+                  Added {formatCents(topupSuccess.amountCents)} via card!
+                </p>
+                <p className="mt-0.5 opacity-90">
+                  Your payment succeeded. New balance: <strong>{formatCents(balanceCents)}</strong>.
+                </p>
+              </div>
+            </div>
+
+            {canResumePendingVideo && (
+              <button
+                type="button"
+                onClick={handleGenerateNow}
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-red-600 to-rose-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:from-red-500 hover:to-rose-500"
+              >
+                <Clapperboard className="h-3.5 w-3.5" />
+                <span>
+                  Generate {insufficientContext?.durationMode} Video Now (
+                  {formatCents(insufficientContext?.neededCents ?? 0)})
+                </span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Stripe top-up error */}
+        {topupError && (
+          <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:bg-red-950/60 dark:text-red-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-500 dark:text-red-400" />
+            <span>{topupError}</span>
           </div>
         )}
 
@@ -235,35 +293,85 @@ export function CreditsModal() {
           </p>
         </div>
 
-        {/* Section 2: Card / Stripe Top-Up (Phase 2 preview) */}
-        <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4 opacity-85 dark:border-white/10 dark:bg-white/[0.02]">
+        {/* Section 2: Card / Stripe Top-Up */}
+        <div
+          className={`mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-white/10 dark:bg-white/[0.03] ${
+            stripeEnabled ? "" : "opacity-85"
+          }`}
+        >
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <CreditCard className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              <CreditCard
+                className={`h-4 w-4 ${
+                  stripeEnabled
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-slate-500 dark:text-slate-400"
+                }`}
+              />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                 Top Up with Card (Stripe)
               </h3>
             </div>
-            <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600 dark:bg-white/10 dark:text-slate-300">
-              Coming Soon
-            </span>
+            {stripeEnabled ? (
+              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                Secure Checkout
+              </span>
+            ) : (
+              <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                Coming Soon
+              </span>
+            )}
           </div>
 
-          <div className="grid grid-cols-4 gap-2">
-            {pricing.allowedTopupCents.map((cents) => (
+          {stripeEnabled && authEnabled && isAnonymous ? (
+            <div className="space-y-2.5">
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                Sign in with your email or Google to top up with a credit card so your balance stays
+                tied to your account.
+              </p>
               <button
-                key={cents}
                 type="button"
-                disabled
-                className="cursor-not-allowed rounded-lg border border-slate-200 bg-white py-2 font-mono text-xs font-semibold text-slate-400 dark:border-white/10 dark:bg-slate-950/60 dark:text-slate-500"
+                onClick={handleSignInToRedeem}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 dark:border-white/15 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-white/10"
               >
-                ${Math.round(cents / 100)}
+                <LogIn className="h-3.5 w-3.5" />
+                <span>Sign in to Top Up</span>
               </button>
-            ))}
-          </div>
-          <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-            Credit card top-ups via Stripe will be enabled in the next release.
-          </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-4 gap-2">
+                {pricing.allowedTopupCents.map((cents) => {
+                  const isBusy = topupLoadingCents === cents;
+                  const disabled = !stripeEnabled || topupLoadingCents !== null || redeeming;
+                  return (
+                    <button
+                      key={cents}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => void startStripeTopup(cents)}
+                      className={
+                        stripeEnabled
+                          ? "inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white py-2 font-mono text-xs font-semibold text-slate-900 shadow-2xs transition hover:border-red-500 hover:bg-red-50/50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/15 dark:bg-slate-950 dark:text-white dark:hover:border-amber-400 dark:hover:bg-amber-400/10"
+                          : "cursor-not-allowed rounded-lg border border-slate-200 bg-white py-2 font-mono text-xs font-semibold text-slate-400 dark:border-white/10 dark:bg-slate-950/60 dark:text-slate-500"
+                      }
+                    >
+                      {isBusy ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <span>${Math.round(cents / 100)}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                {stripeEnabled
+                  ? "Instant credit via Stripe Checkout. Promo/coupon credits are always used before card credits."
+                  : "Credit card top-ups via Stripe will be enabled in the next release."}
+              </p>
+            </>
+          )}
         </div>
       </div>
     </div>

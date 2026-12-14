@@ -6,6 +6,7 @@ import {
   Cloud,
   Copy,
   Cpu,
+  CreditCard,
   ExternalLink,
   ListChecks,
   Loader2,
@@ -13,6 +14,7 @@ import {
   LogOut,
   Plus,
   RefreshCw,
+  RotateCcw,
   Shield,
   ShieldAlert,
   Ticket,
@@ -25,19 +27,22 @@ import {
   fetchAdminCoupons,
   fetchAdminJobs,
   fetchAdminOverview,
+  fetchAdminPayments,
   fetchAdminSettings,
+  refundAdminPayment,
   setAdminCouponActive,
   updateAdminSettings,
   type AdminCoupon,
   type AdminCouponRedemption,
   type AdminJob,
   type AdminOverview,
+  type AdminStripePayment,
   type AdminVideoSettings,
 } from "../api/admin";
 import { useAuthStore } from "../store/useAuthStore";
 import { AuthUpgradeModal } from "./AuthUpgradeModal";
 
-type AdminTab = "overview" | "coupons" | "queue";
+type AdminTab = "overview" | "payments" | "coupons" | "queue";
 type JobFilter = "all" | "queued" | "running" | "completed" | "failed";
 
 const DOLLAR_OPTIONS: Array<10 | 25 | 50 | 100> = [10, 25, 50, 100];
@@ -146,6 +151,13 @@ export function AdminPage() {
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [coupons, setCoupons] = useState<AdminCoupon[]>([]);
   const [redemptions, setRedemptions] = useState<AdminCouponRedemption[]>([]);
+  const [payments, setPayments] = useState<AdminStripePayment[]>([]);
+  const [stripeConfigured, setStripeConfigured] = useState(false);
+  const [refundTarget, setRefundTarget] = useState<AdminStripePayment | null>(null);
+  const [refundDollarsInput, setRefundDollarsInput] = useState("");
+  const [refundReasonInput, setRefundReasonInput] = useState("");
+  const [refunding, setRefunding] = useState(false);
+  const [refundNotice, setRefundNotice] = useState<string | null>(null);
   const [jobs, setJobs] = useState<AdminJob[]>([]);
   const [jobFilter, setJobFilter] = useState<JobFilter>("all");
   const [videoSettings, setVideoSettings] = useState<AdminVideoSettings | null>(null);
@@ -180,11 +192,12 @@ export function AdminPage() {
       setAuthError(null);
 
       try {
-        const [ovRes, cpRes, jobsRes, settingsRes] = await Promise.all([
+        const [ovRes, cpRes, jobsRes, settingsRes, payRes] = await Promise.all([
           fetchAdminOverview(),
           fetchAdminCoupons(),
           fetchAdminJobs(jobFilter, 100),
           fetchAdminSettings(),
+          fetchAdminPayments(),
         ]);
         setOverview(ovRes.overview);
         setAdminEmail(ovRes.adminEmail);
@@ -192,6 +205,8 @@ export function AdminPage() {
         setRedemptions(cpRes.redemptions);
         setJobs(jobsRes.jobs);
         setVideoSettings(settingsRes.settings);
+        setPayments(payRes.payments);
+        setStripeConfigured(payRes.stripeConfigured);
       } catch (err) {
         if (err instanceof AdminAuthError) {
           setAuthError({ status: err.status, message: err.message });
@@ -428,6 +443,46 @@ export function AdminPage() {
     );
   };
 
+  const handleOpenRefund = (payment: AdminStripePayment) => {
+    setRefundTarget(payment);
+    setRefundDollarsInput((payment.maxRefundableCents / 100).toFixed(2));
+    setRefundReasonInput("");
+    setRefundNotice(null);
+    setError(null);
+  };
+
+  const handleSubmitRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!refundTarget) return;
+    const parsed = Number.parseFloat(refundDollarsInput);
+    const amountCents = Number.isFinite(parsed) ? Math.round(parsed * 100) : 0;
+    if (amountCents <= 0 || amountCents > refundTarget.maxRefundableCents) {
+      setError(
+        `Enter an amount between $0.01 and ${formatUsd(refundTarget.maxRefundableCents)}.`,
+      );
+      return;
+    }
+
+    setRefunding(true);
+    setError(null);
+    setRefundNotice(null);
+    try {
+      const res = await refundAdminPayment(refundTarget.id, {
+        amountCents,
+        reason: refundReasonInput.trim() || undefined,
+      });
+      setRefundNotice(
+        `Refunded ${formatUsd(res.refundCents)} to card (Stripe ID: ${res.stripeRefundId}).`,
+      );
+      setRefundTarget(null);
+      await loadAll(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to issue Stripe refund");
+    } finally {
+      setRefunding(false);
+    }
+  };
+
   const handleCopy = async (text: string, key: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -574,6 +629,11 @@ export function AdminPage() {
             [
               { id: "overview", label: "Overview & Users", icon: Users },
               {
+                id: "payments",
+                label: `Card Payments (${payments.length})`,
+                icon: CreditCard,
+              },
+              {
                 id: "coupons",
                 label: `Coupons (${coupons.length})`,
                 icon: Ticket,
@@ -658,17 +718,17 @@ export function AdminPage() {
                 <StatCard
                   label="Wallet Balance (Total)"
                   value={formatUsd(overview.credits.totalBalanceCents)}
-                  sub={`${overview.credits.walletsCount} wallets`}
+                  sub={`${overview.credits.walletsCount} wallets · Card: ${formatUsd(overview.credits.totalPaidBalanceCents ?? 0)}`}
+                />
+                <StatCard
+                  label="Card Top-Ups (Stripe)"
+                  value={formatUsd(overview.credits.totalStripeTopupCents ?? 0)}
+                  sub={`${overview.credits.stripePaymentsCount ?? 0} payments · Refunded: ${formatUsd(overview.credits.totalStripeRefundedCents ?? 0)}`}
                 />
                 <StatCard
                   label="Net Video Spend"
                   value={formatUsd(overview.credits.totalSpentCents)}
-                  sub={`Welcome bonuses: ${formatUsd(overview.credits.totalWelcomeBonusCents)}`}
-                />
-                <StatCard
-                  label="Coupons Redeemed"
-                  value={formatUsd(overview.credits.totalCouponRedeemedCents)}
-                  sub={`${overview.credits.couponRedemptionsCount} redemptions · ${overview.credits.couponsActive}/${overview.credits.couponsTotal} active`}
+                  sub={`Welcome: ${formatUsd(overview.credits.totalWelcomeBonusCents)} · Coupons: ${formatUsd(overview.credits.totalCouponRedeemedCents)}`}
                 />
                 <StatCard
                   label="Santa Conversations"
@@ -1236,6 +1296,208 @@ export function AdminPage() {
                             </a>
                           ) : (
                             <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+        {/* TAB: CARD PAYMENTS & REFUNDS */}
+        {tab === "payments" && (
+          <div className="space-y-4">
+            {!stripeConfigured && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                <strong>STRIPE_SECRET_KEY</strong> is not configured on the Worker yet. Set{" "}
+                <code className="font-mono">STRIPE_SECRET_KEY</code> and{" "}
+                <code className="font-mono">STRIPE_WEBHOOK_SECRET</code> to enable card top-ups and
+                refunds.
+              </div>
+            )}
+
+            {refundNotice && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+                {refundNotice}
+              </div>
+            )}
+
+            {refundTarget && (
+              <form
+                onSubmit={handleSubmitRefund}
+                className="rounded-xl border border-rose-200 bg-white p-5 shadow-xs dark:border-rose-900/60 dark:bg-slate-900"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                      Issue Card-Only Refund
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      User: <strong>{refundTarget.userEmail || refundTarget.userId}</strong> · Paid:{" "}
+                      {formatUsd(refundTarget.amountCents)} · Max refundable card credits:{" "}
+                      <strong className="text-emerald-700 dark:text-emerald-400">
+                        {formatUsd(refundTarget.maxRefundableCents)}
+                      </strong>{" "}
+                      (promo/coupon credits of {formatUsd(refundTarget.walletPromoBalanceCents)} stay
+                      untouched and cannot be refunded to a card).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRefundTarget(null)}
+                    disabled={refunding}
+                    className="rounded-md px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    Cancel
+                  </button>
+                </div>
+
+                <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Refund Amount (USD)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      max={(refundTarget.maxRefundableCents / 100).toFixed(2)}
+                      value={refundDollarsInput}
+                      onChange={(e) => setRefundDollarsInput(e.target.value)}
+                      required
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Reason (optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={refundReasonInput}
+                      onChange={(e) => setRefundReasonInput(e.target.value)}
+                      placeholder="e.g. Customer requested refund for unused card credits"
+                      maxLength={300}
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-4 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRefundTarget(null)}
+                    disabled={refunding}
+                    className="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={refunding}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                  >
+                    {refunding ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RotateCcw className="h-3.5 w-3.5" />
+                    )}
+                    Refund to Card via Stripe
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
+              <table className="min-w-full divide-y divide-slate-200 text-left text-xs dark:divide-slate-800">
+                <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+                  <tr>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">User</th>
+                    <th className="px-4 py-3">Paid</th>
+                    <th className="px-4 py-3">Refunded</th>
+                    <th className="px-4 py-3">Wallet Split (Card / Promo)</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {payments.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className="px-4 py-8 text-center text-slate-500 dark:text-slate-400"
+                      >
+                        No Stripe credit card payments yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    payments.map((p) => (
+                      <tr key={p.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                        <td className="whitespace-nowrap px-4 py-3 text-slate-600 dark:text-slate-300">
+                          <div>{formatDateTime(p.createdAt)}</div>
+                          {p.stripePaymentIntentId && (
+                            <div className="font-mono text-[10px] text-slate-400">
+                              {p.stripePaymentIntentId}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-slate-900 dark:text-white">
+                            {p.userEmail || "—"}
+                          </div>
+                          <div className="font-mono text-[10px] text-slate-400">{p.userId}</div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 font-mono font-semibold text-slate-900 dark:text-white">
+                          {formatUsd(p.amountCents)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 font-mono text-slate-700 dark:text-slate-300">
+                          <div>{formatUsd(p.refundedCents)}</div>
+                          {p.lastRefundedAt && (
+                            <div className="text-[10px] text-slate-400">
+                              {formatRelativeTime(p.lastRefundedAt)}
+                            </div>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <div className="font-mono text-slate-900 dark:text-white">
+                            Card: {formatUsd(p.walletPaidBalanceCents)}
+                          </div>
+                          <div className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                            Promo: {formatUsd(p.walletPromoBalanceCents)} · Total:{" "}
+                            {formatUsd(p.walletBalanceCents)}
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <span
+                            className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                              p.status === "completed"
+                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                : p.status === "partially_refunded"
+                                  ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                                  : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                            }`}
+                          >
+                            {p.status.replace("_", " ")}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right">
+                          {p.maxRefundableCents > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenRefund(p)}
+                              disabled={!stripeConfigured}
+                              className="inline-flex items-center gap-1 rounded-md border border-rose-300 px-2.5 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              Refund (max {formatUsd(p.maxRefundableCents)})
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">
+                              {p.remainingPaymentCents <= 0 ? "Fully refunded" : "No card balance"}
+                            </span>
                           )}
                         </td>
                       </tr>
