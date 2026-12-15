@@ -367,7 +367,7 @@ export function CreditsModal() {
               </div>
               <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
                 {stripeEnabled
-                  ? "Instant credit via Stripe Checkout. Promo/coupon credits are always used before card credits."
+                  ? "Prices in USD; applicable taxes are calculated at Stripe Checkout. Promo/coupon credits are always used before card credits."
                   : "Credit card top-ups via Stripe will be enabled in the next release."}
               </p>
             </>

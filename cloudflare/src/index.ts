@@ -264,10 +264,17 @@ async function recordStripeSessionTopup(
     session.customer_details?.email ||
     fallbackUser?.email ||
     "";
+  // Credit the pre-tax subtotal (not amount_total, which includes sales tax/VAT
+  // collected and remitted by Stripe Managed Payments).
+  const metadataAmountCents = Number(session.metadata?.amount_cents || 0);
   const amountCents =
-    typeof session.amount_total === "number" && session.amount_total > 0
-      ? session.amount_total
-      : Number(session.metadata?.amount_cents || 0);
+    typeof session.amount_subtotal === "number" && session.amount_subtotal > 0
+      ? session.amount_subtotal
+      : Number.isFinite(metadataAmountCents) && metadataAmountCents > 0
+        ? metadataAmountCents
+        : typeof session.amount_total === "number" && session.amount_total > 0
+          ? session.amount_total
+          : 0;
 
   if (!userId || !Number.isFinite(amountCents) || amountCents <= 0) {
     return { ok: false, error: "Invalid Stripe session metadata or amount." };

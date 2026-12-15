@@ -97,6 +97,15 @@ export function TermsPage() {
                 generate videos within Santa&apos;s Video Workshop.
               </li>
               <li>
+                <strong>Currency &amp; Taxes:</strong> All prices and Workshop Credits are in{" "}
+                <strong className="text-slate-900 dark:text-white">US Dollars (USD)</strong>.
+                Applicable sales tax, VAT, or GST is calculated and collected separately at checkout
+                by our payment processor (Stripe) based on your billing location. The amount added
+                to your Workshop Credit balance reflects the pre-tax credit amount you selected
+                (for example, a $10.00 credit top-up adds $10.00 in Workshop Credits, plus any
+                applicable taxes charged at checkout).
+              </li>
+              <li>
                 <strong>No Cash Value / Non-Refundable Coupons:</strong> Promotional credits,
                 welcome bonuses, and any credits added via coupon codes have{" "}
                 <strong className="text-slate-900 dark:text-white">no cash value</strong>, are{" "}

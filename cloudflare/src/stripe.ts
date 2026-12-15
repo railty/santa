@@ -10,6 +10,7 @@ export interface StripeCheckoutSession {
   url: string | null;
   status: string | null;
   payment_status: "paid" | "unpaid" | "no_payment_required" | string;
+  amount_subtotal: number | null;
   amount_total: number | null;
   currency: string | null;
   customer_email: string | null;
