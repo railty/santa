@@ -139,34 +139,53 @@ function buildAuthEmailCopy(params: {
 }): { subject: string; text: string } {
   const { actionType, token, verifyUrl } = params;
 
-  let subject = "Sign in to Santa's Video Workshop";
-  let intro = "Click the link below to sign in to Santa's Video Workshop:";
+  let subject = token
+    ? `${token} is your Santa's Video Workshop code`
+    : "Sign in to Santa's Video Workshop";
+  let intro = token
+    ? "Enter this verification code to sign in to Santa's Video Workshop:"
+    : "Click the link below to sign in to Santa's Video Workshop:";
 
   switch (actionType) {
     case "email_change":
-      subject = "Confirm your email for Santa's Video Workshop";
-      intro = "Click the link below to confirm your email address for Santa's Video Workshop:";
+      subject = token
+        ? `${token} — Confirm your email for Santa's Video Workshop`
+        : "Confirm your email for Santa's Video Workshop";
+      intro = token
+        ? "Enter this verification code to confirm your email address for Santa's Video Workshop:"
+        : "Click the link below to confirm your email address for Santa's Video Workshop:";
       break;
     case "signup":
-      subject = "Confirm your Santa's Video Workshop account";
-      intro = "Welcome to Santa's Video Workshop! Click the link below to confirm your account:";
+      subject = token
+        ? `${token} — Confirm your Santa's Video Workshop account`
+        : "Confirm your Santa's Video Workshop account";
+      intro = token
+        ? "Welcome to Santa's Video Workshop! Enter this verification code to confirm your account:"
+        : "Welcome to Santa's Video Workshop! Click the link below to confirm your account:";
       break;
     case "recovery":
       subject = "Reset your Santa's Video Workshop password";
       intro = "Click the link below to reset your password:";
       break;
     case "reauthentication":
-      subject = "Your Santa's Video Workshop verification code";
+      subject = token
+        ? `${token} is your Santa's Video Workshop verification code`
+        : "Your Santa's Video Workshop verification code";
       intro = "Use the verification code below to confirm your identity:";
       break;
     default:
       break;
   }
 
-  const lines = ["Ho, ho, ho!", "", intro, "", verifyUrl];
+  const lines = ["Ho, ho, ho!", "", intro];
 
   if (token) {
-    lines.push("", `Or enter this verification code: ${token}`);
+    lines.push("", `Verification code: ${token}`);
+    if (verifyUrl) {
+      lines.push("", "Or click this link instead:", verifyUrl);
+    }
+  } else if (verifyUrl) {
+    lines.push("", verifyUrl);
   }
 
   lines.push(
