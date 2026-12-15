@@ -22,6 +22,10 @@
     transition: background-color 150ms ease, color 150ms ease;
   }
 
+  .dark {
+    color-scheme: dark;
+  }
+
   .dark body {
     background: radial-gradient(circle at top, #172033 0%, #090d16 55%, #05080f 100%);
     color: #f1f5f9;
