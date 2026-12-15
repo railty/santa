@@ -289,6 +289,15 @@ export function CreditsModal() {
             >
               Terms of Service
             </a>
+            {" · "}
+            <a
+              href="/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-red-600 underline decoration-red-600/40 underline-offset-2 hover:text-red-500 dark:text-amber-400 dark:decoration-amber-400/40 dark:hover:text-amber-300"
+            >
+              Privacy Policy
+            </a>
             .
           </p>
         </div>

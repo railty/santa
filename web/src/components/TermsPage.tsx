@@ -83,7 +83,15 @@ export function TermsPage() {
               You may browse and draft scripts in a guest session, but redeeming coupon codes and
               generating videos requires signing in with a valid email address or Google account so
               your Workshop Credits and completed videos remain linked to your account. You are
-              responsible for maintaining the security of your account credentials.
+              responsible for maintaining the security of your account credentials. For details on
+              how we handle your email and data, see our{" "}
+              <a
+                href="/privacy"
+                className="font-medium text-red-600 underline decoration-red-600/40 underline-offset-2 hover:text-red-500 dark:text-amber-400 dark:decoration-amber-400/40 dark:hover:text-amber-300"
+              >
+                Privacy Policy
+              </a>
+              .
             </p>
           </section>
 

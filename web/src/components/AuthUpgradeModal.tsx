@@ -152,6 +152,28 @@ export function AuthUpgradeModal() {
                 <span>Send verification code</span>
               </button>
             </form>
+
+            <p className="text-center text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+              We only use your email to sign you in and send your video link — never sold or shared
+              for marketing.{" "}
+              <a
+                href="/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-red-600 underline decoration-red-600/40 underline-offset-2 hover:text-red-500 dark:text-amber-400 dark:decoration-amber-400/40 dark:hover:text-amber-300"
+              >
+                Privacy Policy
+              </a>
+              {" · "}
+              <a
+                href="/terms"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-red-600 underline decoration-red-600/40 underline-offset-2 hover:text-red-500 dark:text-amber-400 dark:decoration-amber-400/40 dark:hover:text-amber-300"
+              >
+                Terms
+              </a>
+            </p>
           </div>
         ) : (
           <form onSubmit={handleOtpSubmit} className="space-y-4">

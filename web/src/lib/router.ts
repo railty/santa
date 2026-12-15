@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 export type AppRoute =
   | { kind: "admin" }
   | { kind: "terms" }
+  | { kind: "privacy" }
   | { kind: "watch"; jobId: string }
   | { kind: "chats"; conversationId: string | null }
   | { kind: "videos"; jobId: string | null }
@@ -26,6 +27,9 @@ export function parsePath(pathname: string): AppRoute {
   }
   if (/^\/terms(?:\/.*)?$/.test(pathname)) {
     return { kind: "terms" };
+  }
+  if (/^\/privacy(?:\/.*)?$/.test(pathname)) {
+    return { kind: "privacy" };
   }
 
   const watchMatch = pathname.match(/^\/video\/([^/]+)\/?$/);

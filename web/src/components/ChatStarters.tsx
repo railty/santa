@@ -53,7 +53,7 @@ export function ChatStarters() {
         <span>Click an example to customize below, or type your own</span>
       </div>
 
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2.5">
         {STARTER_EXAMPLES.map((example) => (
           <button
             key={example.id}
@@ -63,23 +63,19 @@ export function ChatStarters() {
               setSelectedScene(example.sceneId);
               setDraftInput(example.fullPrompt, true);
             }}
-            className="group flex flex-row items-center gap-3 overflow-hidden rounded-xl border border-slate-200 bg-white p-2 text-left shadow-2xs transition hover:border-amber-400/70 hover:shadow-md disabled:opacity-50 sm:flex-col sm:items-stretch sm:gap-0 sm:p-0 dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-amber-400/50 dark:hover:bg-white/[0.07]"
+            className="group flex flex-row items-center gap-3 overflow-hidden rounded-xl border border-slate-200 bg-white p-2 text-left shadow-2xs transition hover:border-amber-400/70 hover:shadow-md disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-amber-400/50 dark:hover:bg-white/[0.07]"
           >
-            <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-slate-900 sm:h-20 sm:w-full sm:rounded-none">
+            <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-slate-900">
               <img
                 src={example.thumbnail}
                 alt={example.sceneLabel}
                 loading="lazy"
                 className="h-full w-full object-cover object-[center_22%] transition duration-300 group-hover:scale-[1.04]"
               />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-8 bg-gradient-to-t from-black/75 to-transparent sm:block" />
-              <span className="absolute bottom-1 left-2 hidden rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-medium text-amber-200 backdrop-blur-xs sm:inline-block">
-                {example.sceneLabel}
-              </span>
             </div>
 
-            <div className="min-w-0 flex-1 sm:p-2.5">
-              <div className="mb-0.5 text-[11px] font-semibold text-amber-700 sm:hidden dark:text-amber-300">
+            <div className="min-w-0 flex-1 pr-1">
+              <div className="mb-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
                 {example.sceneLabel}
               </div>
               <p className="line-clamp-2 text-xs leading-snug text-slate-700 group-hover:text-slate-950 dark:text-slate-200 dark:group-hover:text-white">

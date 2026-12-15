@@ -8,6 +8,7 @@ import { CreditsModal } from "./components/CreditsModal";
 import { Header } from "./components/Header";
 import { MobileBottomNav } from "./components/MobileBottomNav";
 import { NavRail } from "./components/NavRail";
+import { PrivacyPage } from "./components/PrivacyPage";
 import { SettingsPage } from "./components/SettingsPage";
 import { Sidebar } from "./components/Sidebar";
 import { SupportModal } from "./components/SupportModal";
@@ -51,6 +52,10 @@ export function App() {
 
   if (route.kind === "terms") {
     return <TermsPage />;
+  }
+
+  if (route.kind === "privacy") {
+    return <PrivacyPage />;
   }
 
   if (route.kind === "watch") {

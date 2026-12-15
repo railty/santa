@@ -12,6 +12,7 @@ import {
   Moon,
   Palette,
   Settings,
+  ShieldCheck,
   Sun,
   Ticket,
   Type,
@@ -439,13 +440,21 @@ export function SettingsPage() {
             </div>
           </dl>
 
-          <div className="mt-4 border-t border-slate-200/80 pt-3.5 dark:border-white/10">
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-200/80 pt-3.5 dark:border-white/10">
             <a
               href="/terms"
               className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 transition hover:text-red-600 dark:text-slate-300 dark:hover:text-amber-400"
             >
               <FileText className="h-3.5 w-3.5" />
               <span>Terms of Service</span>
+              <ExternalLink className="h-3 w-3 opacity-60" />
+            </a>
+            <a
+              href="/privacy"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 transition hover:text-red-600 dark:text-slate-300 dark:hover:text-amber-400"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>Privacy Policy</span>
               <ExternalLink className="h-3 w-3 opacity-60" />
             </a>
           </div>
