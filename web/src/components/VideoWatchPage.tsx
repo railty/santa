@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
   Check,
   Copy,
   Download,
@@ -155,13 +156,21 @@ export function VideoWatchPage({ jobId }: VideoWatchPageProps) {
               </button>
             </div>
 
-            <div className="mt-5 border-t border-slate-200 pt-4 text-center dark:border-white/10">
+            <div className="mt-6 rounded-xl border border-amber-500/25 bg-gradient-to-br from-red-50 via-amber-50/70 to-white p-4 text-center dark:border-amber-400/20 dark:from-red-950/40 dark:via-slate-900 dark:to-amber-950/25">
+              <p className="text-xs font-medium text-slate-700 dark:text-amber-100/90">
+                Want Santa to send a personal video to your child?
+              </p>
               <a
                 href="/"
-                className="text-xs text-slate-500 underline-offset-4 transition hover:text-red-600 hover:underline dark:text-slate-400 dark:hover:text-amber-300"
+                className="mt-2.5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-red-500 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-red-600/25 transition hover:from-red-500 hover:to-red-400"
               >
-                Make another personalized Santa video
+                <Sparkles className="h-4 w-4 text-amber-200" />
+                <span>Create a Santa Video for Your Child</span>
+                <ArrowRight className="h-4 w-4" />
               </a>
+              <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                Custom script with their name &bull; 6 North Pole scenes &bull; Ready in minutes
+              </p>
             </div>
           </div>
         ) : job.status === "failed" ? (
