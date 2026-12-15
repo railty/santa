@@ -1,5 +1,5 @@
 import { fetchVideoProviderSettings, triggerGitHubWorker } from "./index";
-import { createStripeRefund } from "./stripe";
+import { createStripeRefund, retrieveStripePaymentIntent } from "./stripe";
 
 export interface AdminEnv {
   SUPABASE_URL: string;
@@ -806,11 +806,33 @@ export async function handleAdminRequest(
 
     const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 300) : "";
 
+    const isFullRemainingRefund = requestedCents === remainingPaymentCents;
+    let stripeAmountCents: number | undefined = isFullRemainingRefund ? undefined : requestedCents;
+
+    if (!isFullRemainingRefund) {
+      // Scale partial refunds proportionally when Managed Payments collected sales tax/VAT
+      // (e.g., refunding $5.00 of a $10.00 top-up that charged $11.30 refunds $5.65 on the card).
+      try {
+        const pi = await retrieveStripePaymentIntent(secretKey, payment.stripe_payment_intent_id);
+        if (typeof pi.amount === "number" && pi.amount > payment.amount_cents) {
+          stripeAmountCents = Math.round((requestedCents * pi.amount) / payment.amount_cents);
+        }
+      } catch (err) {
+        console.warn(
+          JSON.stringify({
+            event: "stripe_pi_lookup_failed_before_partial_refund",
+            paymentId: payment.id,
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
+      }
+    }
+
     let stripeRefund;
     try {
       stripeRefund = await createStripeRefund(secretKey, {
         paymentIntentId: payment.stripe_payment_intent_id,
-        amountCents: requestedCents,
+        amountCents: stripeAmountCents,
         reason: reason || undefined,
         adminEmail: auth.admin.email,
         paymentId: payment.id,
@@ -867,6 +889,7 @@ export async function handleAdminRequest(
       ok: true,
       stripeRefundId: stripeRefund.id,
       stripeStatus: stripeRefund.status,
+      stripeRefundedCents: stripeRefund.amount,
       ...rpcData,
     });
   }

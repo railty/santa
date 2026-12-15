@@ -487,6 +487,7 @@ async function handleStripeWebhook(request: Request, env: WorkerEnv): Promise<Re
     const charge = event.data.object as {
       id?: string;
       payment_intent?: string | null;
+      amount?: number;
       amount_refunded?: number;
       refunds?: { data?: Array<{ id?: string; amount?: number; reason?: string | null }> };
     };
@@ -506,20 +507,89 @@ async function handleStripeWebhook(request: Request, env: WorkerEnv): Promise<Re
         const payment = rows[0];
         const refunds = charge.refunds?.data ?? [];
         if (payment && refunds.length > 0) {
+          let remainingPaymentCents = Math.max(0, payment.amount_cents - payment.refunded_cents);
+          const chargeTotalCents =
+            typeof charge.amount === "number" && charge.amount > 0 ? charge.amount : 0;
+          const isFullyRefundedInStripe =
+            chargeTotalCents > 0 &&
+            typeof charge.amount_refunded === "number" &&
+            charge.amount_refunded >= chargeTotalCents;
+
           for (const rf of refunds) {
             if (!rf.id || typeof rf.amount !== "number" || rf.amount <= 0) continue;
-            await fetch(`${baseUrl}/rest/v1/rpc/santa_record_stripe_refund`, {
+            if (remainingPaymentCents <= 0) break;
+
+            // Convert Stripe's tax-inclusive refund amount back into pre-tax credit cents
+            // so Managed Payments tax (e.g. $11.30 refund on a $10.00 top-up) doesn't exceed
+            // santa_stripe_payments.amount_cents.
+            let creditRefundCents: number;
+            if (isFullyRefundedInStripe || (chargeTotalCents > 0 && rf.amount >= chargeTotalCents)) {
+              creditRefundCents = remainingPaymentCents;
+            } else if (chargeTotalCents > payment.amount_cents) {
+              creditRefundCents = Math.max(
+                1,
+                Math.min(
+                  remainingPaymentCents,
+                  Math.round((rf.amount * payment.amount_cents) / chargeTotalCents),
+                ),
+              );
+            } else {
+              creditRefundCents = Math.min(remainingPaymentCents, rf.amount);
+            }
+
+            const rpcRes = await fetch(`${baseUrl}/rest/v1/rpc/santa_record_stripe_refund`, {
               method: "POST",
               headers: supabaseHeaders(env),
               body: JSON.stringify({
                 p_payment_id: payment.id,
-                p_refund_cents: rf.amount,
+                p_refund_cents: creditRefundCents,
                 p_stripe_refund_id: rf.id,
                 p_reason: rf.reason || "Synced from Stripe Dashboard",
                 p_admin_email: "stripe-webhook",
                 p_allow_clamp: true,
               }),
             });
+
+            if (!rpcRes.ok) {
+              const errText = await rpcRes.text().catch(() => "");
+              console.error(
+                JSON.stringify({
+                  event: "stripe_webhook_refund_rpc_http_error",
+                  paymentId: payment.id,
+                  stripeRefundId: rf.id,
+                  status: rpcRes.status,
+                  errText,
+                }),
+              );
+              continue;
+            }
+
+            const rpcData = (await rpcRes.json().catch(() => ({}))) as {
+              ok?: boolean;
+              alreadyRecorded?: boolean;
+              refundedCents?: number;
+              code?: string;
+              error?: string;
+            };
+
+            if (!rpcData.ok) {
+              console.error(
+                JSON.stringify({
+                  event: "stripe_webhook_refund_rpc_rejected",
+                  paymentId: payment.id,
+                  stripeRefundId: rf.id,
+                  creditRefundCents,
+                  stripeRefundCents: rf.amount,
+                  code: rpcData.code,
+                  error: rpcData.error,
+                }),
+              );
+              continue;
+            }
+
+            if (!rpcData.alreadyRecorded && typeof rpcData.refundedCents === "number") {
+              remainingPaymentCents = Math.max(0, payment.amount_cents - rpcData.refundedCents);
+            }
           }
         }
       }

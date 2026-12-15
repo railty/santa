@@ -26,6 +26,14 @@ export interface StripeCheckoutSession {
   metadata?: Record<string, string> | null;
 }
 
+export interface StripePaymentIntentObject {
+  id: string;
+  amount: number;
+  amount_received?: number;
+  currency: string;
+  status: string;
+}
+
 export interface StripeRefundObject {
   id: string;
   amount: number;
@@ -146,11 +154,23 @@ export async function retrieveStripeCheckoutSession(
   );
 }
 
+export async function retrieveStripePaymentIntent(
+  secretKey: string,
+  paymentIntentId: string,
+): Promise<StripePaymentIntentObject> {
+  return stripeRequest<StripePaymentIntentObject>(
+    secretKey,
+    "GET",
+    `/payment_intents/${encodeURIComponent(paymentIntentId)}`,
+  );
+}
+
 export async function createStripeRefund(
   secretKey: string,
   params: {
     paymentIntentId: string;
-    amountCents: number;
+    /** Omit to refund the full remaining charge (including any Managed Payments tax). */
+    amountCents?: number;
     reason?: string;
     adminEmail?: string;
     paymentId: string;
@@ -159,10 +179,12 @@ export async function createStripeRefund(
 ): Promise<StripeRefundObject> {
   const entries: Array<[string, string]> = [
     ["payment_intent", params.paymentIntentId],
-    ["amount", String(params.amountCents)],
     ["metadata[project]", "santa"],
     ["metadata[payment_id]", params.paymentId],
   ];
+  if (typeof params.amountCents === "number" && params.amountCents > 0) {
+    entries.push(["amount", String(params.amountCents)]);
+  }
 
   // Stripe only accepts specific enum values for `reason`; store freeform reason in metadata
   if (params.reason) {
