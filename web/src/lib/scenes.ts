@@ -17,7 +17,7 @@ export const SANTA_SCENES: readonly SantaSceneOption[] = [
     shortLabel: "Fireplace Cabin",
     description: "Warm timber cabin by the fire with Mrs. Claus & Rudolph starry outro",
     thumbnail: "/scenes/fireplace_cabin.jpg",
-    sampleVideo: "/api/media/samples/fireplace_cabin.mp4",
+    sampleVideo: "/api/media/samples/fireplace_cabin.mp4?v=2",
     samplePrompt:
       "Alvin, 5 years old boy, he has been a good boy this year, taking care of his little sister and helping his parents around the house",
   },
@@ -27,7 +27,7 @@ export const SANTA_SCENES: readonly SantaSceneOption[] = [
     shortLabel: "Toy Workshop",
     description: "Wooden toy trains & teddy bears with a gift-carrying elf",
     thumbnail: "/scenes/toy_workshop.jpg",
-    sampleVideo: "/api/media/samples/toy_workshop.mp4",
+    sampleVideo: "/api/media/samples/toy_workshop.mp4?v=2",
     samplePrompt:
       "Leo, 4 years old boy, he loves dinosaurs and trains, just learned to ride his bike, and helps feed the family puppy every morning",
   },
@@ -37,7 +37,7 @@ export const SANTA_SCENES: readonly SantaSceneOption[] = [
     shortLabel: "Sleigh Barn",
     description: "Lantern-lit sleigh barn with Rudolph peeking in & snowy takeoff",
     thumbnail: "/scenes/reindeer_stable.jpg",
-    sampleVideo: "/api/media/samples/reindeer_stable.mp4",
+    sampleVideo: "/api/media/samples/reindeer_stable.mp4?v=2",
     samplePrompt:
       "Mia, 7 years old girl, she has been so kind and helpful this year, loves drawing and baking cookies, and always shares with her friends",
   },
@@ -47,7 +47,7 @@ export const SANTA_SCENES: readonly SantaSceneOption[] = [
     shortLabel: "Cookie Kitchen",
     description: "Gingerbread house & candy canes with Mrs. Claus bringing cookies",
     thumbnail: "/scenes/cookie_kitchen.jpg",
-    sampleVideo: "/api/media/samples/cookie_kitchen.mp4",
+    sampleVideo: "/api/media/samples/cookie_kitchen.mp4?v=2",
     samplePrompt:
       "Mia, 7 years old girl, she has been so kind and helpful this year, loves drawing and baking cookies, and always shares with her friends",
   },
@@ -57,7 +57,7 @@ export const SANTA_SCENES: readonly SantaSceneOption[] = [
     shortLabel: "Mailroom",
     description: "Stacks of kids' letters, glowing magic globe & mail-sorting elf",
     thumbnail: "/scenes/mailroom_globe.jpg",
-    sampleVideo: "/api/media/samples/mailroom_globe.mp4",
+    sampleVideo: "/api/media/samples/mailroom_globe.mp4?v=2",
     samplePrompt:
       "Anna, so kind and helpful this year, always shares with friends, loves drawing pictures and baking yummy cookies",
   },
@@ -67,7 +67,7 @@ export const SANTA_SCENES: readonly SantaSceneOption[] = [
     shortLabel: "Northern Lights",
     description: "Snowy cabin porch under the Aurora Borealis & jingle-bell elf",
     thumbnail: "/scenes/northern_lights.jpg",
-    sampleVideo: "/api/media/samples/northern_lights.mp4",
+    sampleVideo: "/api/media/samples/northern_lights.mp4?v=2",
     samplePrompt:
       "Leo, 4 years old boy, he loves dinosaurs and trains, just learned to ride his bike, and helps feed the family puppy every morning",
   },

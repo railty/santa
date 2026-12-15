@@ -20,7 +20,7 @@ const STARTER_EXAMPLES: readonly StarterExample[] = [
     sceneId: "fireplace_cabin",
     sceneLabel: "Cozy Fireplace Cabin",
     thumbnail: "/scenes/fireplace_cabin.jpg",
-    sampleVideo: "/api/media/samples/fireplace_cabin.mp4",
+    sampleVideo: "/api/media/samples/fireplace_cabin.mp4?v=2",
     shortPrompt:
       "Alvin, 5 — takes great care of his little sister and helps his parents around the house",
     fullPrompt:
@@ -31,7 +31,7 @@ const STARTER_EXAMPLES: readonly StarterExample[] = [
     sceneId: "cookie_kitchen",
     sceneLabel: "Mrs. Claus's Cookie Kitchen",
     thumbnail: "/scenes/cookie_kitchen.jpg",
-    sampleVideo: "/api/media/samples/cookie_kitchen.mp4",
+    sampleVideo: "/api/media/samples/cookie_kitchen.mp4?v=2",
     shortPrompt: "Mia, 7 — loves drawing & baking cookies, always shares with friends",
     fullPrompt:
       "Mia, 7 years old girl, she has been so kind and helpful this year, loves drawing and baking cookies, and always shares with her friends",
@@ -41,7 +41,7 @@ const STARTER_EXAMPLES: readonly StarterExample[] = [
     sceneId: "northern_lights",
     sceneLabel: "Northern Lights Porch",
     thumbnail: "/scenes/northern_lights.jpg",
-    sampleVideo: "/api/media/samples/northern_lights.mp4",
+    sampleVideo: "/api/media/samples/northern_lights.mp4?v=2",
     shortPrompt:
       "Leo, 4 — loves dinosaurs & trains, learned to ride his bike, feeds the puppy",
     fullPrompt:
