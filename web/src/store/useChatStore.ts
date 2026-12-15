@@ -169,6 +169,7 @@ interface ChatState {
   setSelectedScene: (scene: SantaSceneSelection) => void;
   sendMessage: (text: string, sceneOverride?: SantaSceneSelection) => Promise<void>;
   updateScriptLines: (messageId: string, lines: string[], childName: string) => void;
+  updateScriptScene: (messageId: string, sceneId: SantaSceneSelection) => void;
   undoToMessage: (messageId: string) => void;
   generateVideo: (script: SantaScriptDraft) => Promise<void>;
   clearError: () => void;
@@ -549,6 +550,16 @@ export const useChatStore = create<ChatState>()(
           const nextMessages = get().messages.map((m) =>
             m.id === messageId && m.script
               ? { ...m, script: { ...m.script, childName, lines } }
+              : m,
+          );
+          set({ messages: nextMessages });
+          void persistActiveConversation({ messages: nextMessages });
+        },
+
+        updateScriptScene: (messageId, sceneId) => {
+          const nextMessages = get().messages.map((m) =>
+            m.id === messageId && m.script
+              ? { ...m, script: { ...m.script, sceneId } }
               : m,
           );
           set({ messages: nextMessages });

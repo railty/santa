@@ -1,9 +1,15 @@
-import { Check, Clapperboard, Pencil, Sparkles } from "lucide-react";
+import { Check, Clapperboard, Pencil, Shuffle, Sparkles } from "lucide-react";
 import { useState } from "react";
+import {
+  SANTA_SCENES,
+  getSantaSceneOption,
+  isValidSceneSelection,
+} from "../lib/scenes";
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
 import { formatCents, useCreditsStore } from "../store/useCreditsStore";
-import type { SantaScriptDraft } from "../types";
+import { useUiStore } from "../store/useUiStore";
+import type { SantaSceneSelection, SantaScriptDraft } from "../types";
 
 interface ScriptCardProps {
   messageId: string;
@@ -12,9 +18,18 @@ interface ScriptCardProps {
 
 export function ScriptCard({ messageId, script }: ScriptCardProps) {
   const chatDurationMode = useChatStore((s) => s.durationMode);
+  const chatSelectedScene = useChatStore((s) => s.selectedScene);
+  const defaultScene = useUiStore((s) => s.defaultScene);
   const effectiveDuration = script.durationMode ?? chatDurationMode;
+  const effectiveScene: SantaSceneSelection =
+    script.sceneId ??
+    (chatSelectedScene && chatSelectedScene !== "random"
+      ? chatSelectedScene
+      : defaultScene);
+  const selectedSceneOption = getSantaSceneOption(effectiveScene);
   const activeJobId = useChatStore((s) => s.activeJobId);
   const updateScriptLines = useChatStore((s) => s.updateScriptLines);
+  const updateScriptScene = useChatStore((s) => s.updateScriptScene);
   const generateVideo = useChatStore((s) => s.generateVideo);
 
   const authEnabled = useAuthStore((s) => s.enabled);
@@ -30,19 +45,23 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
     effectiveDuration === "15s" ? pricing.price15sCents : pricing.price30sCents;
 
   const handleGenerateClick = () => {
+    const scriptWithScene: SantaScriptDraft = {
+      ...script,
+      sceneId: effectiveScene,
+    };
     if (authEnabled && isAnonymous) {
-      openUpgradeModal(script);
+      openUpgradeModal(scriptWithScene);
       return;
     }
     if (creditsLoaded && balanceCents < costCents) {
       openCreditsModal({
         neededCents: costCents,
         durationMode: effectiveDuration,
-        script,
+        script: scriptWithScene,
       });
       return;
     }
-    void generateVideo(script);
+    void generateVideo(scriptWithScene);
   };
 
   const [isEditing, setIsEditing] = useState(false);
@@ -137,6 +156,47 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
           ))}
         </ol>
       )}
+
+      <div className="mt-3.5 flex flex-wrap items-center gap-2.5 rounded-lg border border-amber-500/20 bg-white/60 px-3 py-2 dark:border-white/10 dark:bg-slate-950/60">
+        {selectedSceneOption ? (
+          <img
+            src={selectedSceneOption.thumbnail}
+            alt={selectedSceneOption.title}
+            className="h-8 w-8 shrink-0 rounded-md border border-slate-300 object-cover object-top dark:border-white/15"
+          />
+        ) : (
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-amber-500/10 text-amber-700 dark:border-white/15 dark:bg-amber-400/10 dark:text-amber-300">
+            <Shuffle className="h-4 w-4" />
+          </span>
+        )}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
+          <label
+            htmlFor={`scene-select-${messageId}`}
+            className="text-xs font-medium text-slate-600 dark:text-slate-400"
+          >
+            Scene
+          </label>
+          <select
+            id={`scene-select-${messageId}`}
+            value={effectiveScene}
+            disabled={Boolean(activeJobId)}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (isValidSceneSelection(val)) {
+                updateScriptScene(messageId, val);
+              }
+            }}
+            className="min-w-[180px] flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 transition hover:border-amber-500/70 focus:border-amber-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-amber-400/60 dark:focus:border-amber-400"
+          >
+            <option value="random">Surprise Me (Random)</option>
+            {SANTA_SCENES.map((scene) => (
+              <option key={scene.id} value={scene.id}>
+                {scene.title}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/20 pt-3 dark:border-white/10">
         <span className="text-xs text-slate-500 dark:text-slate-400">
