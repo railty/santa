@@ -11,10 +11,10 @@ interface ChatMessageProps {
 export function ChatMessage({ message }: ChatMessageProps) {
   const undoToMessage = useChatStore((s) => s.undoToMessage);
   const isDrafting = useChatStore((s) => s.isDrafting);
-  const activeJobId = useChatStore((s) => s.activeJobId);
+  const isStartingJob = useChatStore((s) => s.isStartingJob);
 
   const isUser = message.role === "user";
-  const isBusy = Boolean(isDrafting || activeJobId);
+  const isBusy = Boolean(isDrafting || isStartingJob);
 
   if (isUser) {
     return (

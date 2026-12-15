@@ -1,6 +1,19 @@
-import { AlertCircle, Check, Copy, Download, ExternalLink, Film, Loader2, Mail } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  ExternalLink,
+  Film,
+  Mail,
+  MessageSquarePlus,
+  Sparkles,
+} from "lucide-react";
+import { useState } from "react";
 import { useAuthStore } from "../store/useAuthStore";
+import { useChatStore } from "../store/useChatStore";
+import { useUiStore } from "../store/useUiStore";
 import type { VideoJob } from "../types";
 
 interface JobCardProps {
@@ -8,12 +21,15 @@ interface JobCardProps {
 }
 
 export function JobCard({ job }: JobCardProps) {
-  const [elapsedSec, setElapsedSec] = useState(0);
   const [copied, setCopied] = useState(false);
   const userEmail = useAuthStore((s) => s.email);
+  const resetChat = useChatStore((s) => s.resetChat);
+  const selectVideo = useUiStore((s) => s.selectVideo);
+  const setActiveSection = useUiStore((s) => s.setActiveSection);
 
   const watchPath = `/video/${job.id}`;
-  const watchUrl = typeof window !== "undefined" ? `${window.location.origin}${watchPath}` : watchPath;
+  const watchUrl =
+    typeof window !== "undefined" ? `${window.location.origin}${watchPath}` : watchPath;
 
   const handleCopyWatchLink = async () => {
     try {
@@ -25,15 +41,6 @@ export function JobCard({ job }: JobCardProps) {
     }
   };
 
-  useEffect(() => {
-    if (job.status === "completed" || job.status === "failed") return;
-    const startMs = new Date(job.createdAt).getTime();
-    const tick = () => setElapsedSec(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
-    tick();
-    const timer = window.setInterval(tick, 1000);
-    return () => window.clearInterval(timer);
-  }, [job.createdAt, job.status]);
-
   if (job.status === "failed") {
     return (
       <div className="mt-3 rounded-xl border border-red-500/30 bg-red-50 p-4 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-200">
@@ -41,7 +48,9 @@ export function JobCard({ job }: JobCardProps) {
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>Video Generation Failed</span>
         </div>
-        <p className="mt-1.5 text-xs text-red-700/80 dark:text-red-200/80">{job.error || "Unknown error"}</p>
+        <p className="mt-1.5 text-xs text-red-700/80 dark:text-red-200/80">
+          {job.error || "Unknown error"}
+        </p>
       </div>
     );
   }
@@ -61,8 +70,7 @@ export function JobCard({ job }: JobCardProps) {
           <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
             <Film className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             <span>
-              {job.childName} · {job.durationSec ? `${job.durationSec}s` : job.durationMode} ·{" "}
-              {job.provider}
+              {job.childName} · {job.durationSec ? `${job.durationSec}s` : job.durationMode}
             </span>
           </div>
           <a
@@ -78,60 +86,95 @@ export function JobCard({ job }: JobCardProps) {
     );
   }
 
-  const mins = Math.floor(elapsedSec / 60);
-  const secs = elapsedSec % 60;
-  const elapsedLabel = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+  const isRunning = job.status === "running";
 
   return (
-    <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-slate-900/90">
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2 font-medium text-amber-700 dark:text-amber-300">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          <span>{job.stage}</span>
+    <div className="mt-3 rounded-xl border border-amber-500/25 bg-amber-50/50 p-4 dark:border-amber-400/20 dark:bg-slate-900/90">
+      <div className="flex items-start gap-2.5">
+        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400">
+          {isRunning ? (
+            <Sparkles className="h-4 w-4" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4" />
+          )}
         </div>
-        <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">{elapsedLabel}</span>
-      </div>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <p className="text-sm font-semibold text-slate-900 dark:text-white">
+            {isRunning
+              ? "Santa's workshop is filming your video!"
+              : "Your video is in the queue — we're working on it!"}
+          </p>
 
-      <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
-        <div
-          className="h-full rounded-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-400 transition-all duration-500"
-          style={{ width: `${Math.max(8, job.progress)}%` }}
-        />
-      </div>
+          {userEmail ? (
+            <p className="flex items-start gap-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
+              <span>
+                We&apos;ve sent a confirmation email to{" "}
+                <strong className="font-semibold text-slate-800 dark:text-slate-100">
+                  {userEmail}
+                </strong>{" "}
+                and will email you again as soon as it&apos;s ready to watch and download.
+              </span>
+            </p>
+          ) : (
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              We&apos;ll have Santa&apos;s {job.durationMode} video for {job.childName} ready in
+              your Videos tab soon.
+            </p>
+          )}
 
-      <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-        <span>Backend: {job.provider}</span>
-        <span>{job.progress}%</span>
-      </div>
-
-      {userEmail && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-100">
-          <div className="flex items-center gap-2">
-            <Mail className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
-            <span>
-              We&apos;ll email <strong className="font-semibold">{userEmail}</strong> when it&apos;s
-              ready — feel free to close this tab.
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <a
-              href={watchPath}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
-            >
-              <ExternalLink className="h-3 w-3" />
-              Watch link
-            </a>
-            <button
-              type="button"
-              onClick={() => void handleCopyWatchLink()}
-              className="inline-flex items-center gap-1 rounded-md bg-amber-200/60 px-2 py-0.5 text-[11px] text-amber-900 hover:bg-amber-200 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
-            >
-              {copied ? <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" /> : <Copy className="h-3 w-3" />}
-              {copied ? "Copied" : "Copy"}
-            </button>
-          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Feel free to continue chatting here, start a new chat, or close this tab.
+          </p>
         </div>
-      )}
+      </div>
+
+      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/20 pt-3 dark:border-white/10">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              selectVideo(job.id, { syncUrl: false });
+              setActiveSection("videos");
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
+          >
+            <Film className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+            <span>View in Videos</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => resetChat()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
+          >
+            <MessageSquarePlus className="h-3.5 w-3.5 text-red-600 dark:text-red-400" />
+            <span>Start a New Chat</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <a
+            href={watchPath}
+            className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
+          >
+            <ExternalLink className="h-3 w-3" />
+            Watch link
+          </a>
+          <button
+            type="button"
+            onClick={() => void handleCopyWatchLink()}
+            className="inline-flex items-center gap-1 rounded-md bg-amber-200/60 px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-200 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
+          >
+            {copied ? (
+              <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+            ) : (
+              <Copy className="h-3 w-3" />
+            )}
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

@@ -63,6 +63,7 @@ export function App() {
 function WorkshopApp({ route }: { route: WorkshopRoute }) {
   const messages = useChatStore((s) => s.messages);
   const activeConversationId = useChatStore((s) => s.activeConversationId);
+  const ownerUserId = useChatStore((s) => s.ownerUserId);
   const conversations = useChatStore((s) => s.conversations);
   const conversationsLoaded = useChatStore((s) => s.conversationsLoaded);
   const selectConversation = useChatStore((s) => s.selectConversation);
@@ -158,14 +159,14 @@ function WorkshopApp({ route }: { route: WorkshopRoute }) {
         return;
       }
 
-      const { isDrafting: draftingNow, activeJobId: jobNow } = useChatStore.getState();
-      if (draftingNow || jobNow) return;
+      const { isDrafting: draftingNow, isStartingJob: startingNow } = useChatStore.getState();
+      if (draftingNow || startingNow) return;
 
       let cancelled = false;
       void selectConversation(route.conversationId, { syncUrl: false }).then((loaded) => {
         if (cancelled || loaded) return;
         const latest = useChatStore.getState();
-        if (latest.isDrafting || latest.activeJobId) return;
+        if (latest.isDrafting || latest.isStartingJob) return;
         // Conversation not found or belongs to another account — fall back cleanly to /chats.
         resetChat(undefined, { syncUrl: false });
         navigateTo(CHATS_BASE_PATH, { replace: true });
@@ -177,8 +178,8 @@ function WorkshopApp({ route }: { route: WorkshopRoute }) {
 
     // User navigated via Back/Forward from /chats/:id to a fresh /chats history entry.
     if (prevRoute?.kind === "chats" && prevRoute.conversationId && hasUserMsgs) {
-      const { isDrafting: draftingNow, activeJobId: jobNow } = useChatStore.getState();
-      if (!draftingNow && !jobNow) {
+      const { isDrafting: draftingNow, isStartingJob: startingNow } = useChatStore.getState();
+      if (!draftingNow && !startingNow) {
         resetChat(undefined, { syncUrl: false });
       }
       return;
@@ -208,7 +209,7 @@ function WorkshopApp({ route }: { route: WorkshopRoute }) {
     if (!authInitialized) return;
     void loadCredits();
     if (!authEnabled) return;
-    void syncForUser(authUserId);
+    void syncForUser(authUserId, isAnonymous);
   }, [authInitialized, authEnabled, authUserId, isAnonymous, syncForUser, loadCredits]);
 
   // Load past videos when signed in (or when auth is disabled), and clear on sign-out.
@@ -224,15 +225,26 @@ function WorkshopApp({ route }: { route: WorkshopRoute }) {
   }, [authInitialized, authEnabled, isAnonymous, activeSection, hasLoadedJobs, loadJobs, clearJobs]);
 
   // If the user just upgraded from anonymous -> email/Google (including after OAuth redirect),
-  // automatically continue generating the script they clicked on.
+  // wait until the conversation store has synced/promoted the guest chat for the signed-in user,
+  // then automatically continue generating the script they clicked on.
   useEffect(() => {
-    if (authInitialized && !isAnonymous && pendingScript) {
-      const script = consumePendingScript();
-      if (script) {
-        void generateVideo(script);
-      }
+    if (!authInitialized || isAnonymous || !pendingScript) return;
+    if (authEnabled && (ownerUserId !== authUserId || !conversationsLoaded)) return;
+    const script = consumePendingScript();
+    if (script) {
+      void generateVideo(script);
     }
-  }, [authInitialized, isAnonymous, pendingScript, consumePendingScript, generateVideo]);
+  }, [
+    authInitialized,
+    authEnabled,
+    authUserId,
+    ownerUserId,
+    conversationsLoaded,
+    isAnonymous,
+    pendingScript,
+    consumePendingScript,
+    generateVideo,
+  ]);
 
   useEffect(() => {
     if (activeSection === "chats") {

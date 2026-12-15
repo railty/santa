@@ -144,6 +144,7 @@ function upsertSummaryInList(
 interface ChatState {
   activeConversationId: string;
   ownerUserId: string | null;
+  ownerIsAnonymous: boolean;
   conversations: ConversationSummary[];
   conversationsLoading: boolean;
   conversationsLoaded: boolean;
@@ -154,12 +155,13 @@ interface ChatState {
   durationMode: DurationMode;
   selectedScene: SantaSceneSelection;
   isDrafting: boolean;
+  isStartingJob: boolean;
   activeJobId: string | null;
   serverConfig: ServerConfig | null;
   error: string | null;
 
   loadConfig: () => Promise<void>;
-  syncForUser: (userId: string | null) => Promise<void>;
+  syncForUser: (userId: string | null, isAnonymous?: boolean) => Promise<void>;
   loadConversations: () => Promise<void>;
   selectConversation: (id: string, options?: RouteSyncOptions) => Promise<boolean>;
   deleteConversationById: (id: string) => Promise<void>;
@@ -237,6 +239,7 @@ export const useChatStore = create<ChatState>()(
       return {
         activeConversationId: generateUuid(),
         ownerUserId: null,
+        ownerIsAnonymous: true,
         conversations: [],
         conversationsLoading: false,
         conversationsLoaded: false,
@@ -247,6 +250,7 @@ export const useChatStore = create<ChatState>()(
         durationMode: useUiStore.getState().defaultDurationMode,
         selectedScene: "random",
         isDrafting: false,
+        isStartingJob: false,
         activeJobId: null,
         serverConfig: null,
         error: null,
@@ -260,7 +264,7 @@ export const useChatStore = create<ChatState>()(
           }
         },
 
-        syncForUser: async (userId) => {
+        syncForUser: async (userId, isAnonymous = false) => {
           if (!userId) {
             set({
               conversations: [],
@@ -272,13 +276,38 @@ export const useChatStore = create<ChatState>()(
           }
 
           const prevOwner = get().ownerUserId;
+          const prevWasAnonymous = get().ownerIsAnonymous;
           const switchedAccount = Boolean(prevOwner && prevOwner !== userId);
+          const promotedGuestChat =
+            switchedAccount &&
+            prevWasAnonymous &&
+            !isAnonymous &&
+            hasUserMessages(get().messages);
 
-          if (switchedAccount) {
+          if (promotedGuestChat) {
+            // Guest with an active chat just signed into an existing verified account.
+            // Keep their conversation intact and clone it under a fresh ID so RLS allows
+            // saving it to the signed-in account.
+            const promotedId = generateUuid();
+            set({
+              ownerUserId: userId,
+              ownerIsAnonymous: false,
+              activeConversationId: promotedId,
+              isDrafting: false,
+              activeJobId: null,
+              error: null,
+              conversations: [],
+              conversationsLoaded: false,
+            });
+            if (useUiStore.getState().activeSection === "chats") {
+              navigateTo(buildChatPath(promotedId), { replace: true });
+            }
+          } else if (switchedAccount) {
             // Account changed (e.g. sign-out or signing into a different existing account).
             // Clear the previous account's active chat so it never bleeds into the new user.
             set({
               ownerUserId: userId,
+              ownerIsAnonymous: isAnonymous,
               activeConversationId: generateUuid(),
               messages: [createFreshWelcome()],
               durationMode: useUiStore.getState().defaultDurationMode,
@@ -291,8 +320,8 @@ export const useChatStore = create<ChatState>()(
             if (useUiStore.getState().activeSection === "chats") {
               navigateTo(CHATS_BASE_PATH, { replace: true });
             }
-          } else if (prevOwner !== userId) {
-            set({ ownerUserId: userId });
+          } else if (prevOwner !== userId || prevWasAnonymous !== isAnonymous) {
+            set({ ownerUserId: userId, ownerIsAnonymous: isAnonymous });
           }
 
           await get().loadConversations();
@@ -314,11 +343,11 @@ export const useChatStore = create<ChatState>()(
             }
           }
 
-          // If the same user has an unsaved local chat (e.g., from before this feature shipped),
-          // sync it up to Supabase so it appears in their sidebar immediately.
+          // If the same user has an unsaved local chat, or a guest chat was just promoted
+          // into this signed-in account, persist it to Supabase so it appears in the sidebar.
           const currentState = get();
           if (
-            !switchedAccount &&
+            (!switchedAccount || promotedGuestChat) &&
             hasUserMessages(currentState.messages) &&
             !currentState.conversations.some((c) => c.id === currentState.activeConversationId)
           ) {
@@ -348,7 +377,7 @@ export const useChatStore = create<ChatState>()(
 
         selectConversation: async (id, options) => {
           const state = get();
-          if (state.activeJobId || state.isDrafting) return false;
+          if (state.isStartingJob || state.isDrafting) return false;
           if (id === state.activeConversationId && hasUserMessages(state.messages)) {
             if (options?.syncUrl !== false && useUiStore.getState().activeSection === "chats") {
               navigateTo(buildChatPath(id), { replace: options?.replace });
@@ -568,7 +597,7 @@ export const useChatStore = create<ChatState>()(
 
         undoToMessage: (messageId) => {
           const state = get();
-          if (state.isDrafting || state.activeJobId) return;
+          if (state.isDrafting || state.isStartingJob) return;
 
           const idx = state.messages.findIndex((m) => m.id === messageId);
           if (idx === -1) return;
@@ -596,8 +625,8 @@ export const useChatStore = create<ChatState>()(
         },
 
         generateVideo: async (script) => {
-          if (get().activeJobId) return;
-          set({ error: null });
+          if (get().isStartingJob) return;
+          set({ isStartingJob: true, error: null });
 
           const convId = get().activeConversationId;
 
@@ -625,7 +654,7 @@ export const useChatStore = create<ChatState>()(
             const jobMsg: ChatMessageItem = {
               id: jobMsgId,
               role: "assistant",
-              text: `Filming Santa's personalized ${job.durationMode} video for ${job.childName}...`,
+              text: `Santa's ${job.durationMode} video for ${job.childName} is in the workshop queue!`,
               job,
               createdAt: Date.now(),
             };
@@ -634,6 +663,7 @@ export const useChatStore = create<ChatState>()(
 
             const messagesWithJob = [...get().messages, jobMsg];
             set({
+              isStartingJob: false,
               activeJobId: job.id,
               messages: messagesWithJob,
             });
@@ -647,6 +677,13 @@ export const useChatStore = create<ChatState>()(
               set((state) => {
                 const isFinished =
                   updatedJob.status === "completed" || updatedJob.status === "failed";
+                const nextActiveJobId =
+                  isFinished && state.activeJobId === job.id ? null : state.activeJobId;
+
+                if (state.activeConversationId !== convId) {
+                  return { activeJobId: nextActiveJobId };
+                }
+
                 const updatedMessages = state.messages.map((m) =>
                   m.id === jobMsgId
                     ? {
@@ -661,12 +698,11 @@ export const useChatStore = create<ChatState>()(
                       }
                     : m,
                 );
-                if (isFinished && state.activeConversationId === convId) {
+                if (isFinished) {
                   finishedMessages = updatedMessages;
                 }
                 return {
-                  activeJobId:
-                    isFinished && state.activeJobId === job.id ? null : state.activeJobId,
+                  activeJobId: nextActiveJobId,
                   messages: updatedMessages,
                 };
               });
@@ -687,12 +723,12 @@ export const useChatStore = create<ChatState>()(
                 durationMode: effectiveDuration,
                 script,
               });
-              set({ activeJobId: null });
+              set({ isStartingJob: false });
               return;
             }
             const message =
               err instanceof Error ? err.message : "Failed to start video generation";
-            set({ error: message, activeJobId: null });
+            set({ error: message, isStartingJob: false });
           }
         },
       };
@@ -702,6 +738,7 @@ export const useChatStore = create<ChatState>()(
       partialize: (state) => ({
         activeConversationId: state.activeConversationId,
         ownerUserId: state.ownerUserId,
+        ownerIsAnonymous: state.ownerIsAnonymous,
         messages: state.messages,
         durationMode: state.durationMode,
         selectedScene: state.selectedScene,

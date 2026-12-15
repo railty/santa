@@ -27,7 +27,7 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
       ? chatSelectedScene
       : defaultScene);
   const selectedSceneOption = getSantaSceneOption(effectiveScene);
-  const activeJobId = useChatStore((s) => s.activeJobId);
+  const isStartingJob = useChatStore((s) => s.isStartingJob);
   const updateScriptLines = useChatStore((s) => s.updateScriptLines);
   const updateScriptScene = useChatStore((s) => s.updateScriptScene);
   const generateVideo = useChatStore((s) => s.generateVideo);
@@ -179,7 +179,7 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
           <select
             id={`scene-select-${messageId}`}
             value={effectiveScene}
-            disabled={Boolean(activeJobId)}
+            disabled={isStartingJob}
             onChange={(e) => {
               const val = e.target.value;
               if (isValidSceneSelection(val)) {
@@ -204,13 +204,13 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
         </span>
         <button
           type="button"
-          disabled={Boolean(activeJobId) || isEditing}
+          disabled={isStartingJob || isEditing}
           onClick={handleGenerateClick}
           className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-red-900/25 transition hover:from-red-500 hover:to-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Clapperboard className="h-4 w-4" />
-          {activeJobId
-            ? "Filming in progress..."
+          {isStartingJob
+            ? "Adding to queue..."
             : `Generate ${effectiveDuration} Video · ${formatCents(costCents)}`}
         </button>
       </div>

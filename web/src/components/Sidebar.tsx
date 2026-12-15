@@ -106,7 +106,7 @@ function SidebarContent({ onItemSelect }: { onItemSelect?: () => void }) {
   const deleteConversationById = useChatStore((s) => s.deleteConversationById);
   const messages = useChatStore((s) => s.messages);
   const isDrafting = useChatStore((s) => s.isDrafting);
-  const activeJobId = useChatStore((s) => s.activeJobId);
+  const isStartingJob = useChatStore((s) => s.isStartingJob);
   const resetChat = useChatStore((s) => s.resetChat);
 
   const authEnabled = useAuthStore((s) => s.enabled);
@@ -156,7 +156,7 @@ function SidebarContent({ onItemSelect }: { onItemSelect?: () => void }) {
   };
 
   if (activeSection === "chats") {
-    const isBusy = Boolean(activeJobId || isDrafting);
+    const isBusy = Boolean(isStartingJob || isDrafting);
     const activeIsSaved = conversations.some((c) => c.id === activeConversationId);
     const hasActiveUserMsg = messages.some((m) => m.role === "user");
     const firstUserMsg = messages.find((m) => m.role === "user");

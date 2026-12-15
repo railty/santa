@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   Check,
   Copy,
   ExternalLink,
@@ -45,6 +46,7 @@ export function SettingsPage() {
   const defaultDurationMode = useUiStore((s) => s.defaultDurationMode);
   const setDefaultDurationMode = useUiStore((s) => s.setDefaultDurationMode);
   const openSupportModal = useUiStore((s) => s.openSupportModal);
+  const setActiveSection = useUiStore((s) => s.setActiveSection);
 
   const setChatDurationMode = useChatStore((s) => s.setDurationMode);
   const serverConfig = useChatStore((s) => s.serverConfig);
@@ -76,16 +78,27 @@ export function SettingsPage() {
   return (
     <main className="flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-6 sm:px-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-600/12 text-red-600 dark:bg-red-500/20 dark:text-red-300">
-            <Settings className="h-5 w-5" />
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-600/12 text-red-600 dark:bg-red-500/20 dark:text-red-300">
+              <Settings className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Settings</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Customize your workshop appearance, defaults, and account.
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Settings</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Customize your workshop appearance, defaults, and account.
-            </p>
-          </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveSection("chats")}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition hover:bg-slate-100 hover:text-slate-900 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:bg-white/10 dark:hover:text-white"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back</span>
+          </button>
         </div>
 
         {/* Appearance */}
@@ -424,24 +437,6 @@ export function SettingsPage() {
                 {serverConfig?.version ? `v${serverConfig.version}` : "Unavailable"}
               </dd>
             </div>
-
-            {serverConfig && (
-              <>
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 dark:border-white/10 dark:bg-slate-950/60">
-                  <dt className="text-slate-500 dark:text-slate-400">Script Model</dt>
-                  <dd className="mt-0.5 truncate font-medium text-slate-800 dark:text-slate-200">
-                    {serverConfig.llm.model}
-                  </dd>
-                </div>
-
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 dark:border-white/10 dark:bg-slate-950/60">
-                  <dt className="text-slate-500 dark:text-slate-400">Video Pipeline</dt>
-                  <dd className="mt-0.5 truncate font-medium text-slate-800 dark:text-slate-200">
-                    {serverConfig.video.displayName}
-                  </dd>
-                </div>
-              </>
-            )}
           </dl>
 
           <div className="mt-4 border-t border-slate-200/80 pt-3.5 dark:border-white/10">
