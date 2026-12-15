@@ -97,10 +97,14 @@ export async function createStripeCheckoutSession(
     userEmail: string;
     amountCents: number;
     origin: string;
+    taxCode?: string;
   },
 ): Promise<StripeCheckoutSession> {
   const dollars = (params.amountCents / 100).toFixed(2);
   const cleanOrigin = params.origin.replace(/\/+$/, "");
+  // Stripe Managed Payments requires an eligible digital product tax code.
+  // txcd_10103000 = Software as a service (SaaS) - personal use.
+  const taxCode = params.taxCode || "txcd_10103000";
 
   return stripeRequest<StripeCheckoutSession>(secretKey, "POST", "/checkout/sessions", [
     ["mode", "payment"],
@@ -114,6 +118,7 @@ export async function createStripeCheckoutSession(
       "line_items[0][price_data][product_data][description]",
       "Prepaid credits for personalized Santa video messages.",
     ],
+    ["line_items[0][price_data][product_data][tax_code]", taxCode],
     ["line_items[0][quantity]", "1"],
     ["customer_email", params.userEmail],
     ["client_reference_id", params.userId],
