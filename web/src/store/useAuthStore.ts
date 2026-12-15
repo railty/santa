@@ -42,14 +42,22 @@ interface AuthState {
 }
 
 const PENDING_SCRIPT_STORAGE_KEY = "santa_pending_script_v1";
+const PENDING_SCRIPT_TTL_MS = 30 * 60 * 1000;
+
+interface StoredPendingScript {
+  script: SantaScriptDraft;
+  savedAt: number;
+}
 
 function savePendingScriptToStorage(script: SantaScriptDraft | null) {
   try {
     if (script) {
-      sessionStorage.setItem(PENDING_SCRIPT_STORAGE_KEY, JSON.stringify(script));
+      const payload: StoredPendingScript = { script, savedAt: Date.now() };
+      localStorage.setItem(PENDING_SCRIPT_STORAGE_KEY, JSON.stringify(payload));
     } else {
-      sessionStorage.removeItem(PENDING_SCRIPT_STORAGE_KEY);
+      localStorage.removeItem(PENDING_SCRIPT_STORAGE_KEY);
     }
+    sessionStorage.removeItem(PENDING_SCRIPT_STORAGE_KEY);
   } catch {
     // ignore storage errors
   }
@@ -57,8 +65,19 @@ function savePendingScriptToStorage(script: SantaScriptDraft | null) {
 
 function loadPendingScriptFromStorage(): SantaScriptDraft | null {
   try {
-    const raw = sessionStorage.getItem(PENDING_SCRIPT_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as SantaScriptDraft) : null;
+    const raw =
+      localStorage.getItem(PENDING_SCRIPT_STORAGE_KEY) ??
+      sessionStorage.getItem(PENDING_SCRIPT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredPendingScript | SantaScriptDraft;
+    if ("script" in parsed && typeof parsed.savedAt === "number") {
+      if (Date.now() - parsed.savedAt > PENDING_SCRIPT_TTL_MS) {
+        localStorage.removeItem(PENDING_SCRIPT_STORAGE_KEY);
+        return null;
+      }
+      return parsed.script;
+    }
+    return parsed as SantaScriptDraft;
   } catch {
     return null;
   }

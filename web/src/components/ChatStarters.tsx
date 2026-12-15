@@ -17,9 +17,9 @@ const STARTER_EXAMPLES: readonly StarterExample[] = [
     sceneId: "fireplace_cabin",
     sceneLabel: "Cozy Fireplace Cabin",
     thumbnail: "/scenes/fireplace_cabin.jpg",
-    shortPrompt: "Alvin, 5 — takes great care of his little sister and is learning Chinese",
+    shortPrompt: "Alvin, 5 — takes great care of his little sister and helps his parents around the house",
     fullPrompt:
-      "Alvin, 5 years old boy, he has been a good boy this year, taking care of his little sister, and he learns to speak chinese",
+      "Alvin, 5 years old boy, he has been a good boy this year, taking care of his little sister and helping his parents around the house",
   },
   {
     id: "mia",

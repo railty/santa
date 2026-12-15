@@ -2,6 +2,7 @@ import serverPkg from "../../server/package.json";
 import santaScriptPromptTemplate from "../../prompts/llm-santa-script.md";
 import scenesConfig from "../../prompts/scenes.json";
 import { handleAdminRequest } from "./admin";
+import { handleSupabaseSendEmailHook } from "./authEmailHook";
 import {
   handleSupportConfig,
   handleSupportSubmit,
@@ -25,6 +26,7 @@ interface WorkerEnv extends Env {
   GITHUB_BRANCH?: string;
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
+  SUPABASE_SEND_EMAIL_HOOK_SECRET?: string;
 }
 
 type DurationMode = "15s" | "30s";
@@ -1125,6 +1127,10 @@ export default {
 
     if (pathname === "/api/stripe/confirm" && request.method === "POST") {
       return handleStripeConfirm(request, env);
+    }
+
+    if (pathname === "/api/auth/send-email-hook" && request.method === "POST") {
+      return handleSupabaseSendEmailHook(request, env);
     }
 
     if (pathname === "/api/stripe/webhook" && request.method === "POST") {
