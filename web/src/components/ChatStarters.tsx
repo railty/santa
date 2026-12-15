@@ -42,14 +42,15 @@ const STARTER_EXAMPLES: readonly StarterExample[] = [
 ];
 
 export function ChatStarters() {
-  const sendMessage = useChatStore((s) => s.sendMessage);
+  const setDraftInput = useChatStore((s) => s.setDraftInput);
+  const setSelectedScene = useChatStore((s) => s.setSelectedScene);
   const isDrafting = useChatStore((s) => s.isDrafting);
 
   return (
     <div className="pl-11">
       <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
         <Sparkles className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
-        <span>Try an example, or type your own below</span>
+        <span>Click an example to customize below, or type your own</span>
       </div>
 
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
@@ -58,7 +59,10 @@ export function ChatStarters() {
             key={example.id}
             type="button"
             disabled={isDrafting}
-            onClick={() => void sendMessage(example.fullPrompt, example.sceneId)}
+            onClick={() => {
+              setSelectedScene(example.sceneId);
+              setDraftInput(example.fullPrompt, true);
+            }}
             className="group flex flex-row items-center gap-3 overflow-hidden rounded-xl border border-slate-200 bg-white p-2 text-left shadow-2xs transition hover:border-amber-400/70 hover:shadow-md disabled:opacity-50 sm:flex-col sm:items-stretch sm:gap-0 sm:p-0 dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-amber-400/50 dark:hover:bg-white/[0.07]"
           >
             <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-slate-900 sm:h-20 sm:w-full sm:rounded-none">

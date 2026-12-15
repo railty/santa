@@ -1,17 +1,29 @@
 import { Send } from "lucide-react";
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, type FormEvent, type KeyboardEvent } from "react";
 import { useChatStore } from "../store/useChatStore";
 
 export function ChatInput() {
-  const [text, setText] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const text = useChatStore((s) => s.draftInput);
+  const focusNonce = useChatStore((s) => s.draftInputFocusNonce);
+  const setDraftInput = useChatStore((s) => s.setDraftInput);
   const sendMessage = useChatStore((s) => s.sendMessage);
   const isDrafting = useChatStore((s) => s.isDrafting);
+
+  useEffect(() => {
+    if (focusNonce === 0) return;
+    const el = textareaRef.current;
+    if (!el) return;
+    el.focus();
+    const len = el.value.length;
+    el.setSelectionRange(len, len);
+  }, [focusNonce]);
 
   const handleSubmit = async (e?: FormEvent) => {
     e?.preventDefault();
     if (!text.trim() || isDrafting) return;
     const toSend = text;
-    setText("");
+    setDraftInput("");
     await sendMessage(toSend);
   };
 
@@ -27,9 +39,10 @@ export function ChatInput() {
       <div className="mx-auto max-w-3xl px-4 py-3">
         <form onSubmit={handleSubmit} className="flex items-end gap-2">
           <textarea
+            ref={textareaRef}
             rows={2}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => setDraftInput(e.target.value)}
             onKeyDown={handleKeyDown}
             disabled={isDrafting}
             placeholder="Tell Santa about the child (name, age, good deeds, hobbies) or ask to tweak the script..."

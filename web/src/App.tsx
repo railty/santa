@@ -155,7 +155,7 @@ function WorkshopApp({ route }: { route: WorkshopRoute }) {
     const hasUserMsgs = messages.some((m) => m.role === "user");
 
     if (route.conversationId) {
-      if (route.conversationId === activeConversationId && hasUserMsgs) {
+      if (route.conversationId === activeConversationId) {
         return;
       }
 

@@ -152,6 +152,8 @@ interface ChatState {
   loadingConversationId: string | null;
 
   messages: ChatMessageItem[];
+  draftInput: string;
+  draftInputFocusNonce: number;
   durationMode: DurationMode;
   selectedScene: SantaSceneSelection;
   isDrafting: boolean;
@@ -169,6 +171,7 @@ interface ChatState {
 
   setDurationMode: (mode: DurationMode) => void;
   setSelectedScene: (scene: SantaSceneSelection) => void;
+  setDraftInput: (text: string, focus?: boolean) => void;
   sendMessage: (text: string, sceneOverride?: SantaSceneSelection) => Promise<void>;
   updateScriptLines: (messageId: string, lines: string[], childName: string) => void;
   updateScriptScene: (messageId: string, sceneId: SantaSceneSelection) => void;
@@ -247,6 +250,8 @@ export const useChatStore = create<ChatState>()(
         loadingConversationId: null,
 
         messages: [WELCOME_MESSAGE],
+        draftInput: "",
+        draftInputFocusNonce: 0,
         durationMode: useUiStore.getState().defaultDurationMode,
         selectedScene: "random",
         isDrafting: false,
@@ -490,12 +495,20 @@ export const useChatStore = create<ChatState>()(
           }
         },
 
+        setDraftInput: (text, focus = false) => {
+          set((state) => ({
+            draftInput: text,
+            ...(focus ? { draftInputFocusNonce: state.draftInputFocusNonce + 1 } : {}),
+          }));
+        },
+
         clearError: () => set({ error: null }),
 
         resetChat: (mode, options) => {
           set({
             activeConversationId: generateUuid(),
             messages: [createFreshWelcome()],
+            draftInput: "",
             durationMode: mode ?? useUiStore.getState().defaultDurationMode,
             selectedScene: "random",
             isDrafting: false,
@@ -614,7 +627,16 @@ export const useChatStore = create<ChatState>()(
             (c) => c.id === state.activeConversationId,
           );
 
-          set({ messages: nextMessages, error: null });
+          set((curr) => ({
+            messages: nextMessages,
+            error: null,
+            ...(target.role === "user"
+              ? {
+                  draftInput: target.text,
+                  draftInputFocusNonce: curr.draftInputFocusNonce + 1,
+                }
+              : {}),
+          }));
 
           if (alreadySaved || hasUserMessages(nextMessages)) {
             void persistActiveConversation({
