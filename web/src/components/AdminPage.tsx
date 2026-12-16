@@ -12,15 +12,18 @@ import {
   Loader2,
   LogIn,
   LogOut,
+  Mail,
   Plus,
   RefreshCw,
   RotateCcw,
+  Search,
   Shield,
   ShieldAlert,
   Ticket,
   Users,
+  X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   AdminAuthError,
   createAdminCoupons,
@@ -28,6 +31,7 @@ import {
   fetchAdminJobs,
   fetchAdminOverview,
   fetchAdminPayments,
+  fetchAdminRegisteredUsers,
   fetchAdminSettings,
   refundAdminPayment,
   setAdminCouponActive,
@@ -36,6 +40,7 @@ import {
   type AdminCouponRedemption,
   type AdminJob,
   type AdminOverview,
+  type AdminRegisteredUser,
   type AdminStripePayment,
   type AdminVideoSettings,
 } from "../api/admin";
@@ -116,10 +121,12 @@ function StatCard({
   label,
   value,
   sub,
+  action,
 }: {
   label: string;
   value: string | number;
   sub?: string;
+  action?: ReactNode;
 }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
@@ -128,6 +135,7 @@ function StatCard({
       </div>
       <div className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{value}</div>
       {sub && <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{sub}</div>}
+      {action && <div className="mt-2">{action}</div>}
     </div>
   );
 }
@@ -163,6 +171,13 @@ export function AdminPage() {
   const [videoSettings, setVideoSettings] = useState<AdminVideoSettings | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
+
+  // Registered users modal state
+  const [registeredUsersOpen, setRegisteredUsersOpen] = useState(false);
+  const [registeredUsers, setRegisteredUsers] = useState<AdminRegisteredUser[]>([]);
+  const [registeredUsersLoading, setRegisteredUsersLoading] = useState(false);
+  const [registeredUsersError, setRegisteredUsersError] = useState<string | null>(null);
+  const [registeredUsersSearch, setRegisteredUsersSearch] = useState("");
 
   // Coupon generator state
   const [amountDollars, setAmountDollars] = useState<10 | 25 | 50 | 100>(25);
@@ -493,6 +508,51 @@ export function AdminPage() {
     }
   };
 
+  const loadRegisteredUsers = useCallback(async () => {
+    setRegisteredUsersLoading(true);
+    setRegisteredUsersError(null);
+    try {
+      const res = await fetchAdminRegisteredUsers();
+      setRegisteredUsers(res.users);
+    } catch (err) {
+      if (err instanceof AdminAuthError) {
+        setRegisteredUsersOpen(false);
+        setAuthError({ status: err.status, message: err.message });
+      } else {
+        setRegisteredUsersError(
+          err instanceof Error ? err.message : "Failed to load registered user emails",
+        );
+      }
+    } finally {
+      setRegisteredUsersLoading(false);
+    }
+  }, []);
+
+  const handleOpenRegisteredUsers = () => {
+    setRegisteredUsersOpen(true);
+    setRegisteredUsersSearch("");
+    void loadRegisteredUsers();
+  };
+
+  useEffect(() => {
+    if (!registeredUsersOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setRegisteredUsersOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [registeredUsersOpen]);
+
+  const filteredRegisteredUsers = useMemo(() => {
+    const q = registeredUsersSearch.trim().toLowerCase();
+    if (!q) return registeredUsers;
+    return registeredUsers.filter(
+      (u) => u.email.toLowerCase().includes(q) || u.id.toLowerCase().includes(q),
+    );
+  }, [registeredUsers, registeredUsersSearch]);
+
   const filteredCoupons = useMemo(() => {
     const q = couponSearch.trim().toLowerCase();
     if (!q) return coupons;
@@ -694,6 +754,16 @@ export function AdminPage() {
                     overview.users.santa.total > 0
                       ? `${Math.round((overview.users.santa.registered / overview.users.santa.total) * 100)}% of Santa users`
                       : "0%"
+                  }
+                  action={
+                    <button
+                      type="button"
+                      onClick={handleOpenRegisteredUsers}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:text-rose-700 hover:underline dark:text-rose-400 dark:hover:text-rose-300"
+                    >
+                      <Mail className="h-3.5 w-3.5" />
+                      View emails
+                    </button>
                   }
                 />
                 <StatCard
@@ -1509,6 +1579,164 @@ export function AdminPage() {
           </div>
         )}
       </main>
+
+      {registeredUsersOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={() => setRegisteredUsersOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="registered-users-modal-title"
+        >
+          <div
+            className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <Mail className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+                <h2
+                  id="registered-users-modal-title"
+                  className="text-base font-semibold text-slate-900 dark:text-white"
+                >
+                  Registered Santa Users
+                </h2>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                  {registeredUsersLoading && registeredUsers.length === 0
+                    ? (overview?.users.santa.registered ?? 0)
+                    : filteredRegisteredUsers.length}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {filteredRegisteredUsers.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopy(
+                        filteredRegisteredUsers.map((u) => u.email).join("\n"),
+                        "all-user-emails",
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    {copiedCode === "all-user-emails" ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        Copy all emails
+                      </>
+                    )}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void loadRegisteredUsers()}
+                  disabled={registeredUsersLoading}
+                  title="Refresh list"
+                  className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${registeredUsersLoading ? "animate-spin" : ""}`}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRegisteredUsersOpen(false)}
+                  aria-label="Close"
+                  className="inline-flex items-center justify-center rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={registeredUsersSearch}
+                  onChange={(e) => setRegisteredUsersSearch(e.target.value)}
+                  placeholder="Filter by email..."
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:focus:bg-slate-950"
+                />
+              </div>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {registeredUsersError && (
+                <div className="m-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{registeredUsersError}</span>
+                </div>
+              )}
+
+              {registeredUsersLoading && registeredUsers.length === 0 ? (
+                <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-500 dark:text-slate-400">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading registered users...
+                </div>
+              ) : filteredRegisteredUsers.length === 0 ? (
+                <div className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+                  {registeredUsers.length === 0
+                    ? "No registered Santa users yet."
+                    : "No users match your search."}
+                </div>
+              ) : (
+                <table className="min-w-full divide-y divide-slate-200 text-left text-xs dark:divide-slate-800">
+                  <thead className="sticky top-0 bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+                    <tr>
+                      <th className="px-5 py-2.5">Email</th>
+                      <th className="px-4 py-2.5">Signed Up</th>
+                      <th className="px-4 py-2.5">Last Sign-In</th>
+                      <th className="px-4 py-2.5 text-right">Videos / Chats / Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {filteredRegisteredUsers.map((u) => (
+                      <tr key={u.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                        <td className="px-5 py-2.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-medium text-slate-900 dark:text-white">
+                              {u.email}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopy(u.email, `user-email-${u.id}`)}
+                              title="Copy email"
+                              className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                            >
+                              {copiedCode === `user-email-${u.id}` ? (
+                                <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                            </button>
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2.5 text-slate-600 dark:text-slate-300">
+                          {formatDateTime(u.createdAt)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2.5 text-slate-500 dark:text-slate-400">
+                          {formatRelativeTime(u.lastSignInAt)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono text-slate-600 dark:text-slate-300">
+                          {u.videoCount}v · {u.conversationCount}c · {formatUsd(u.balanceCents)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       <AuthUpgradeModal />
     </div>

@@ -160,8 +160,22 @@ async function adminFetch<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+export interface AdminRegisteredUser {
+  id: string;
+  email: string;
+  createdAt: string;
+  lastSignInAt: string | null;
+  balanceCents: number;
+  videoCount: number;
+  conversationCount: number;
+}
+
 export async function fetchAdminOverview(): Promise<{ overview: AdminOverview; adminEmail: string }> {
   return adminFetch<{ overview: AdminOverview; adminEmail: string }>("/api/admin/overview");
+}
+
+export async function fetchAdminRegisteredUsers(): Promise<{ users: AdminRegisteredUser[] }> {
+  return adminFetch<{ users: AdminRegisteredUser[] }>("/api/admin/users");
 }
 
 export async function fetchAdminCoupons(): Promise<{

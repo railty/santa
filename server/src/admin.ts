@@ -79,6 +79,19 @@ export function createAdminRouter(): Router {
     res.json({ overview: data, adminEmail: (req as AdminRequest).adminEmail });
   });
 
+  router.get("/users", async (_req, res) => {
+    if (!supabaseAdmin) {
+      res.status(500).json({ error: "Supabase is not configured" });
+      return;
+    }
+    const { data, error } = await supabaseAdmin.rpc("santa_admin_registered_users");
+    if (error) {
+      res.status(500).json({ error: `Failed to load registered users: ${error.message}` });
+      return;
+    }
+    res.json({ users: Array.isArray(data) ? data : [] });
+  });
+
   router.get("/coupons", async (_req, res) => {
     if (!supabaseAdmin) {
       res.status(500).json({ error: "Supabase is not configured" });

@@ -304,6 +304,29 @@ export async function handleAdminRequest(
     return json({ overview, adminEmail: auth.admin.email });
   }
 
+  // GET /api/admin/users
+  if (pathname === "/api/admin/users" && request.method === "GET") {
+    const res = await fetch(`${baseUrl}/rest/v1/rpc/santa_admin_registered_users`, {
+      method: "POST",
+      headers: supabaseHeaders(env),
+      body: JSON.stringify({}),
+    });
+
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      return json(
+        {
+          error: `Failed to load registered users (${res.status}). Ensure migration 009_admin_registered_users_rpc.sql is applied.`,
+          detail: detail.slice(0, 300),
+        },
+        500,
+      );
+    }
+
+    const users = await res.json();
+    return json({ users: Array.isArray(users) ? users : [] });
+  }
+
   // GET /api/admin/coupons
   if (pathname === "/api/admin/coupons" && request.method === "GET") {
     const [couponsRes, redemptionsRes] = await Promise.all([
