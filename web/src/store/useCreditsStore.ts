@@ -179,6 +179,14 @@ export const useCreditsStore = create<CreditsState>((set, get) => ({
     set({ topupError: null, topupSuccess: null, modalOpen: true });
     try {
       const res = await confirmStripeTopup(sessionId);
+      if (!res.alreadyRecorded && typeof window !== "undefined" && typeof window.gtag === "function") {
+        window.gtag("event", "conversion", {
+          send_to: "AW-18637816360/htlhCJeQtc0dEKiEmrdF",
+          value: Number((res.amountCents / 100).toFixed(2)),
+          currency: "USD",
+          transaction_id: sessionId,
+        });
+      }
       const paid = res.paidBalanceCents ?? get().paidBalanceCents;
       set({
         balanceCents: res.balanceCents,
