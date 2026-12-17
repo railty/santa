@@ -16,6 +16,53 @@
       gtag("config", "AW-18637816360");
     </script>
 
+    <!-- Microsoft Advertising UET tag (ti: 343293734) -->
+    <script>
+      (function (w, d, t, u, o) {
+        w[u] = w[u] || [];
+        o.ts = new Date().getTime();
+        var n = d.createElement(t);
+        n.src = "https://bat.bing.net/bat.js?ti=" + o.ti + ("uetq" != u ? "&q=" + u : "");
+        n.async = 1;
+        n.onload = n.onreadystatechange = function () {
+          var s = this.readyState;
+          if (!s || s === "loaded" || s === "complete") {
+            o.q = w[u];
+            w[u] = new UET(o);
+            w[u].push("pageLoad");
+            n.onload = n.onreadystatechange = null;
+          }
+        };
+        var i = d.getElementsByTagName(t)[0];
+        i.parentNode.insertBefore(n, i);
+      })(window, document, "script", "uetq", {
+        ti: "343293734",
+        enableAutoSpaTracking: true,
+      });
+    </script>
+
+    <!-- Meta Pixel Code (1504660731769770) -->
+    <script>
+      !(function (f, b, e, v, n, t, s) {
+        if (f.fbq) return;
+        n = f.fbq = function () {
+          n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments);
+        };
+        if (!f._fbq) f._fbq = n;
+        n.push = n;
+        n.loaded = !0;
+        n.version = "2.0";
+        n.queue = [];
+        t = b.createElement(e);
+        t.async = !0;
+        t.src = v;
+        s = b.getElementsByTagName(e)[0];
+        s.parentNode.insertBefore(t, s);
+      })(window, document, "script", "https://connect.facebook.net/en_US/fbevents.js");
+      fbq("init", "1504660731769770");
+      fbq("track", "PageView");
+    </script>
+
     <!-- Primary SEO Meta Tags -->
     <title>Santa's Video Workshop — Personalized AI Santa Claus Videos | MeetSanta</title>
     <meta
