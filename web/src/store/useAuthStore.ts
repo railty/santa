@@ -1,5 +1,6 @@
 import type { Session, User } from "@supabase/supabase-js";
 import { create } from "zustand";
+import { trackCompleteRegistration } from "../lib/analytics";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
 import type { SantaScriptDraft } from "../types";
 
@@ -111,8 +112,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     if (!authSubscriptionInitialized) {
       authSubscriptionInitialized = true;
-      supabase.auth.onAuthStateChange((_event, session) => {
+      supabase.auth.onAuthStateChange((event, session) => {
         const derived = deriveUserFields(session);
+        const wasAnonymous = get().isAnonymous;
+        if (wasAnonymous && !derived.isAnonymous && derived.user?.id && event === "SIGNED_IN") {
+          trackCompleteRegistration(derived.user.id, "oauth");
+        }
         set((state) => ({
           ...derived,
           initialized: true,
@@ -251,8 +256,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return false;
       }
 
+      const derived = deriveUserFields(data.session);
+      if (!derived.isAnonymous && derived.user?.id) {
+        trackCompleteRegistration(derived.user.id, "email_otp");
+      }
       set({
-        ...deriveUserFields(data.session),
+        ...derived,
         isSubmitting: false,
         upgradeModalOpen: false,
         otpEmail: null,

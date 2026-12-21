@@ -6,7 +6,6 @@ import { useUiStore } from "../store/useUiStore";
 
 export function Header() {
   const durationMode = useChatStore((s) => s.durationMode);
-  const serverConfig = useChatStore((s) => s.serverConfig);
 
   const authEnabled = useAuthStore((s) => s.enabled);
   const authInitialized = useAuthStore((s) => s.initialized);
@@ -77,9 +76,7 @@ export function Header() {
               <Sparkles className="hidden h-4 w-4 shrink-0 text-amber-500 sm:block dark:text-amber-400" />
             </div>
             <p className="hidden truncate text-[11px] text-slate-500 sm:block dark:text-slate-400">
-              {serverConfig
-                ? `${serverConfig.video.displayName} · ${serverConfig.llm.model}`
-                : "Personalized North Pole Video Messages"}
+              Personalized North Pole Video Messages
             </p>
           </div>
         </div>

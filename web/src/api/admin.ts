@@ -8,6 +8,10 @@ export interface AdminUserCounts {
   newLast7d: number;
   activeLast24h?: number;
   activeLast7d?: number;
+  landingVisitors?: number;
+  landingVisitorsLast24h?: number;
+  landingVisitorsLast7d?: number;
+  landingOnlyGuests?: number;
 }
 
 export interface AdminDurationTiming {

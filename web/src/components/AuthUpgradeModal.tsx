@@ -21,8 +21,6 @@ export function AuthUpgradeModal() {
   const resetOtpStep = useAuthStore((s) => s.resetOtpStep);
   const continueWithGoogle = useAuthStore((s) => s.continueWithGoogle);
 
-  const balanceCents = useCreditsStore((s) => s.balanceCents);
-  const promoBalanceCents = useCreditsStore((s) => s.promoBalanceCents);
   const pricing = useCreditsStore((s) => s.pricing);
 
   const [emailInput, setEmailInput] = useState("");
@@ -34,9 +32,8 @@ export function AuthUpgradeModal() {
   const pendingDuration = pendingScript?.durationMode ?? "30s";
   const pendingCostCents =
     pendingDuration === "15s" ? pricing.price15sCents : pricing.price30sCents;
-  const coveredByCredit = balanceCents >= pendingCostCents;
-  const coveredByFreeCredit = coveredByCredit && promoBalanceCents >= pendingCostCents;
-  const remainingCents = Math.max(0, balanceCents - pendingCostCents);
+  const welcomeCoversVideo = pricing.welcomeCreditCents >= pendingCostCents;
+  const welcomeRemainingCents = Math.max(0, pricing.welcomeCreditCents - pendingCostCents);
 
   const handleEmailSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -96,35 +93,35 @@ export function AuthUpgradeModal() {
             <div className="flex items-center justify-between gap-2 font-semibold">
               <span className="inline-flex items-center gap-1.5 text-emerald-800 dark:text-emerald-300">
                 <Wallet className="h-3.5 w-3.5 shrink-0" />
-                {coveredByFreeCredit
-                  ? "Covered by free welcome credit"
-                  : coveredByCredit
-                    ? "Covered by your credit balance"
-                    : `${pendingDuration} video cost`}
+                {pendingDuration} video: {formatCents(pendingCostCents)} credit
               </span>
-              {coveredByCredit && (
+              {welcomeCoversVideo && (
                 <span className="rounded-full bg-emerald-600/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-400/20 dark:text-emerald-200">
-                  $0.00 due today
+                  No card required
                 </span>
               )}
             </div>
-            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] text-emerald-900/85 dark:text-emerald-200/85">
-              <span>
-                {pendingDuration} video:{" "}
-                <strong className="font-mono font-semibold">-{formatCents(pendingCostCents)}</strong>{" "}
-                from <span className="font-mono">{formatCents(balanceCents)}</span>
-              </span>
-              {coveredByCredit && (
-                <span>
-                  Remaining:{" "}
-                  <strong className="font-mono font-semibold">{formatCents(remainingCents)}</strong>
-                </span>
-              )}
-            </div>
-            <p className="mt-1 text-[10.5px] text-emerald-800/75 dark:text-emerald-300/75">
-              New accounts start with {formatCents(pricing.welcomeCreditCents)} free credit; returning
-              accounts use their saved balance.
-            </p>
+            <ul className="mt-1.5 space-y-1 text-[11px] leading-snug text-emerald-900/90 dark:text-emerald-200/90">
+              <li>
+                <strong>New accounts:</strong> Includes{" "}
+                <strong className="font-mono">{formatCents(pricing.welcomeCreditCents)}</strong>{" "}
+                free welcome credit
+                {welcomeCoversVideo ? (
+                  <>
+                    {" "}
+                    (<strong className="font-mono">{formatCents(welcomeRemainingCents)}</strong>{" "}
+                    left after this video — $0.00 due today).
+                  </>
+                ) : (
+                  "."
+                )}
+              </li>
+              <li>
+                <strong>Returning accounts:</strong> Deducts{" "}
+                <strong className="font-mono">{formatCents(pendingCostCents)}</strong> from your
+                saved credit balance.
+              </li>
+            </ul>
           </div>
         )}
 

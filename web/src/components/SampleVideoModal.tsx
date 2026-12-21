@@ -1,5 +1,6 @@
 import { Play, Sparkles, X } from "lucide-react";
 import { useEffect } from "react";
+import { trackViewContent } from "../lib/analytics";
 
 export interface SampleVideoPreview {
   title: string;
@@ -18,6 +19,10 @@ interface SampleVideoModalProps {
 export function SampleVideoModal({ preview, onClose }: SampleVideoModalProps) {
   useEffect(() => {
     if (!preview) return;
+    trackViewContent({
+      contentName: `Sample Video: ${preview.title}`,
+      contentCategory: "sample_video",
+    });
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };

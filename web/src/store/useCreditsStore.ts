@@ -5,6 +5,7 @@ import {
   fetchCredits,
   redeemCouponCode,
 } from "../api/client";
+import { trackInitiateCheckout } from "../lib/analytics";
 import type { CreditLedgerItem, CreditPricing, DurationMode, SantaScriptDraft } from "../types";
 
 export interface InsufficientCreditContext {
@@ -164,6 +165,11 @@ export const useCreditsStore = create<CreditsState>((set, get) => ({
 
   startStripeTopup: async (amountCents) => {
     set({ topupLoadingCents: amountCents, topupError: null, topupSuccess: null });
+    trackInitiateCheckout({
+      contentName: "Workshop Credits Top-Up",
+      contentCategory: "credits_topup",
+      valueCents: amountCents,
+    });
     try {
       const { url } = await createStripeCheckout(amountCents);
       window.location.assign(url);

@@ -14,6 +14,7 @@ import {
   renameConversation,
   upsertConversation,
 } from "../api/conversations";
+import { trackVideoGenerated, trackViewContent } from "../lib/analytics";
 import { buildChatPath, CHATS_BASE_PATH, navigateTo } from "../lib/router";
 import { isValidSceneSelection } from "../lib/scenes";
 import type {
@@ -567,6 +568,15 @@ export const useChatStore = create<ChatState>()(
 
             const result = await sendSantaChat(history, get().durationMode);
 
+            if (result.script) {
+              const duration = result.script.durationMode ?? get().durationMode;
+              trackViewContent({
+                contentName: `Santa ${duration} Script Draft`,
+                contentCategory: duration,
+                valueCents: useCreditsStore.getState().getPriceForDuration(duration),
+              });
+            }
+
             const assistantMsg: ChatMessageItem = {
               id: `asst-${Date.now()}`,
               role: "assistant",
@@ -661,10 +671,20 @@ export const useChatStore = create<ChatState>()(
               : useUiStore.getState().defaultScene);
 
           try {
-            const { job, balanceCents } = await startVideoGeneration({
+            const { job, balanceCents, costCents } = await startVideoGeneration({
               ...script,
               durationMode: effectiveDuration,
               sceneId: effectiveScene,
+            });
+
+            trackVideoGenerated({
+              jobId: job.id,
+              durationMode: job.durationMode,
+              sceneId: job.sceneId ?? effectiveScene,
+              valueCents:
+                typeof costCents === "number"
+                  ? costCents
+                  : useCreditsStore.getState().getPriceForDuration(effectiveDuration),
             });
 
             if (typeof balanceCents === "number") {

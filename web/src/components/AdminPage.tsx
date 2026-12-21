@@ -741,11 +741,16 @@ export function AdminPage() {
               <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 Santa Users
               </h2>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                 <StatCard
                   label="Total Santa Users"
                   value={overview.users.santa.total}
                   sub={`+${overview.users.santa.newLast24h} (24h) · +${overview.users.santa.newLast7d} (7d)`}
+                />
+                <StatCard
+                  label="Landing Visitors"
+                  value={overview.users.santa.landingVisitors ?? 0}
+                  sub={`+${overview.users.santa.landingVisitorsLast24h ?? 0} (24h) · +${overview.users.santa.landingVisitorsLast7d ?? 0} (7d) · ${overview.users.santa.landingOnlyGuests ?? 0} browse-only`}
                 />
                 <StatCard
                   label="Registered Users"
@@ -767,14 +772,14 @@ export function AdminPage() {
                   }
                 />
                 <StatCard
-                  label="Guest Users"
-                  value={overview.users.santa.guest}
-                  sub="Anonymous sessions"
+                  label="Guest & Active"
+                  value={`${overview.users.santa.guest} guest`}
+                  sub={`Active: ${overview.users.santa.activeLast24h ?? 0} (24h) · ${overview.users.santa.activeLast7d ?? 0} (7d)`}
                 />
                 <StatCard
-                  label="Active (24h / 7d)"
-                  value={`${overview.users.santa.activeLast24h ?? 0} / ${overview.users.santa.activeLast7d ?? 0}`}
-                  sub={`Shared Auth total: ${overview.users.authTotal.registered} reg · ${overview.users.authTotal.guest} guest`}
+                  label="Shared Auth (All Apps)"
+                  value={overview.users.authTotal.total}
+                  sub={`+${overview.users.authTotal.newLast24h} (24h) · +${overview.users.authTotal.newLast7d} (7d) · ${overview.users.authTotal.registered} reg · ${overview.users.authTotal.guest} guest`}
                 />
               </div>
             </section>

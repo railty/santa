@@ -1,5 +1,6 @@
 import { Check, CheckCircle2, Clapperboard, Pencil, Shuffle, Sparkles } from "lucide-react";
 import { useState } from "react";
+import { trackInitiateCheckout } from "../lib/analytics";
 import {
   SANTA_SCENES,
   getSantaSceneOption,
@@ -82,6 +83,11 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
 
   const handleGenerateClick = () => {
     if (isLocked || isStartingJob) return;
+    trackInitiateCheckout({
+      contentName: `Santa ${effectiveDuration} Video`,
+      contentCategory: effectiveDuration,
+      valueCents: costCents,
+    });
     const scriptWithScene: SantaScriptDraft = {
       ...script,
       sceneId: effectiveScene,
