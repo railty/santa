@@ -56,7 +56,12 @@ export async function startVideoGeneration(
   const res = await fetch("/api/videos", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders },
-    body: JSON.stringify(script),
+    body: JSON.stringify({
+      childName: script.childName,
+      lines: script.lines,
+      durationMode: script.durationMode,
+      sceneId: script.sceneId,
+    }),
   });
   const data = await res.json();
   if (res.status === 402 || data.code === "INSUFFICIENT_CREDITS") {

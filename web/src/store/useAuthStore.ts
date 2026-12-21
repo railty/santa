@@ -3,8 +3,6 @@ import { create } from "zustand";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
 import type { SantaScriptDraft } from "../types";
 
-export type EmailUpgradeMode = "email_change" | "existing_signin";
-
 interface AuthState {
   /** Whether Supabase env vars are configured */
   enabled: boolean;
@@ -21,7 +19,6 @@ interface AuthState {
   upgradeModalOpen: boolean;
   pendingScript: SantaScriptDraft | null;
   otpEmail: string | null;
-  otpMode: EmailUpgradeMode | null;
 
   initAuth: () => Promise<void>;
   openUpgradeModal: (script?: SantaScriptDraft | null) => void;
@@ -29,9 +26,9 @@ interface AuthState {
   clearAuthError: () => void;
   consumePendingScript: () => SantaScriptDraft | null;
 
-  /** Step 1 of email upgrade: sends OTP/magic link to email */
+  /** Step 1 of email sign-in: sends 6-digit OTP / magic link to verify email ownership */
   requestEmailUpgrade: (email: string) => Promise<boolean>;
-  /** Step 2 of email upgrade: verifies 6-digit OTP code in-place */
+  /** Step 2 of email sign-in: verifies 6-digit OTP code in-place */
   verifyEmailOtp: (token: string) => Promise<boolean>;
   /** Reset OTP step back to email entry */
   resetOtpStep: () => void;
@@ -85,7 +82,7 @@ function loadPendingScriptFromStorage(): SantaScriptDraft | null {
 
 function deriveUserFields(session: Session | null) {
   const user = session?.user ?? null;
-  const isAnonymous = Boolean(user?.is_anonymous || !user?.email);
+  const isAnonymous = Boolean(user?.is_anonymous || !user?.email || !user?.email_confirmed_at);
   const email = user?.email ?? null;
   return { session, user, isAnonymous, email };
 }
@@ -105,7 +102,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   upgradeModalOpen: false,
   pendingScript: loadPendingScriptFromStorage(),
   otpEmail: null,
-  otpMode: null,
 
   initAuth: async () => {
     if (!supabase) {
@@ -139,7 +135,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
 
       // No existing session in localStorage — start an anonymous guest session
-      const { data: anonData, error: anonError } = await supabase.auth.signInAnonymously();
+      const { data: anonData, error: anonError } = await supabase.auth.signInAnonymously({
+        options: { data: { project: "santa" } },
+      });
       if (anonError) {
         set({ authError: anonError.message, initialized: true });
         return;
@@ -170,7 +168,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       upgradeModalOpen: false,
       authError: null,
       otpEmail: null,
-      otpMode: null,
     });
   },
 
@@ -185,7 +182,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return script;
   },
 
-  resetOtpStep: () => set({ otpEmail: null, otpMode: null, authError: null }),
+  resetOtpStep: () => set({ otpEmail: null, authError: null }),
 
   requestEmailUpgrade: async (rawEmail) => {
     if (!supabase) return false;
@@ -198,44 +195,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ isSubmitting: true, authError: null });
 
     try {
-      const { user, isAnonymous } = get();
-
-      if (user && isAnonymous) {
-        // Attempt in-place upgrade of the anonymous user so user_id stays the same
-        const { error } = await supabase.auth.updateUser(
-          { email },
-          { emailRedirectTo: window.location.origin },
-        );
-
-        if (!error) {
-          set({
-            isSubmitting: false,
-            otpEmail: email,
-            otpMode: "email_change",
-          });
-          return true;
-        }
-
-        // If this email already belongs to an existing account, fall back to OTP sign-in
-        const msg = error.message.toLowerCase();
-        const isConflict =
-          msg.includes("already") ||
-          msg.includes("registered") ||
-          msg.includes("exists") ||
-          error.status === 422;
-
-        if (!isConflict) {
-          set({ isSubmitting: false, authError: error.message });
-          return false;
-        }
-      }
-
-      // Existing user (or no anonymous session): send OTP / magic link sign-in
+      // Always use signInWithOtp (never updateUser({ email }) on an anonymous session):
+      // updateUser auto-confirms without sending an OTP when Supabase "Confirm email"
+      // (mailer_autoconfirm) is off, which would allow claiming any unverified email.
+      // signInWithOtp always requires proving inbox ownership via the 6-digit code or
+      // magic link before issuing a session; useChatStore promotes the active guest chat.
       const { error: otpError } = await supabase.auth.signInWithOtp({
         email,
         options: {
           emailRedirectTo: window.location.origin,
           shouldCreateUser: true,
+          data: { project: "santa" },
         },
       });
 
@@ -247,7 +217,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({
         isSubmitting: false,
         otpEmail: email,
-        otpMode: "existing_signin",
       });
       return true;
     } catch (err) {
@@ -262,7 +231,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   verifyEmailOtp: async (rawToken) => {
     if (!supabase) return false;
     const token = rawToken.trim();
-    const { otpEmail, otpMode } = get();
+    const { otpEmail } = get();
     if (!otpEmail || !token) {
       set({ authError: "Please enter the verification code from your email." });
       return false;
@@ -271,11 +240,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ isSubmitting: true, authError: null });
 
     try {
-      const type = otpMode === "email_change" ? "email_change" : "email";
       const { data, error } = await supabase.auth.verifyOtp({
         email: otpEmail,
         token,
-        type,
+        type: "email",
       });
 
       if (error) {
@@ -288,7 +256,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         isSubmitting: false,
         upgradeModalOpen: false,
         otpEmail: null,
-        otpMode: null,
       });
       return true;
     } catch (err) {
@@ -352,7 +319,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ isSubmitting: true, authError: null });
     try {
       await supabase.auth.signOut();
-      const { data } = await supabase.auth.signInAnonymously();
+      const { data } = await supabase.auth.signInAnonymously({
+        options: { data: { project: "santa" } },
+      });
       set({
         ...deriveUserFields(data.session),
         isSubmitting: false,

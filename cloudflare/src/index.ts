@@ -164,12 +164,17 @@ async function verifyAuthenticatedUser(
     return { ok: false, status: 401, error: "Your session expired. Please sign in again." };
   }
 
-  const user = (await res.json()) as { id?: string; email?: string; is_anonymous?: boolean };
-  if (!user.id || !user.email || user.is_anonymous) {
+  const user = (await res.json()) as {
+    id?: string;
+    email?: string;
+    email_confirmed_at?: string | null;
+    is_anonymous?: boolean;
+  };
+  if (!user.id || !user.email || user.is_anonymous || !user.email_confirmed_at) {
     return {
       ok: false,
       status: 403,
-      error: "Please add your email or continue with Google so we can email you when the video is ready.",
+      error: "Please verify your email or continue with Google so we can email you when the video is ready.",
     };
   }
 
@@ -192,12 +197,17 @@ async function resolveOptionalUser(
       },
     });
     if (!res.ok) return null;
-    const user = (await res.json()) as { id?: string; email?: string; is_anonymous?: boolean };
+    const user = (await res.json()) as {
+      id?: string;
+      email?: string;
+      email_confirmed_at?: string | null;
+      is_anonymous?: boolean;
+    };
     if (!user.id) return null;
     return {
       id: user.id,
       email: user.email ?? null,
-      isAnonymous: Boolean(user.is_anonymous || !user.email),
+      isAnonymous: Boolean(user.is_anonymous || !user.email || !user.email_confirmed_at),
     };
   } catch {
     return null;

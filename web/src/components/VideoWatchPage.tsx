@@ -132,6 +132,7 @@ export function VideoWatchPage({ jobId }: VideoWatchPageProps) {
               <video
                 src={job.videoUrl}
                 controls
+                preload="metadata"
                 playsInline
                 className="aspect-[9/16] w-full bg-black object-contain"
               />

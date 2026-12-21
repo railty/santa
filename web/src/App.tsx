@@ -95,6 +95,7 @@ function WorkshopApp({ route }: { route: WorkshopRoute }) {
   const clearJobs = useVideosStore((s) => s.clearJobs);
   const hasLoadedJobs = useVideosStore((s) => s.hasLoaded);
 
+  const mainRef = useRef<HTMLElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const prevRouteRef = useRef<WorkshopRoute | null>(null);
   const handledStripeSessionRef = useRef<string | null>(null);
@@ -252,8 +253,12 @@ function WorkshopApp({ route }: { route: WorkshopRoute }) {
   ]);
 
   useEffect(() => {
-    if (activeSection === "chats") {
+    if (activeSection !== "chats") return;
+    const hasUserMsgs = messages.some((m) => m.role === "user");
+    if (hasUserMsgs || isDrafting) {
       bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    } else {
+      mainRef.current?.scrollTo({ top: 0 });
     }
   }, [messages, isDrafting, activeSection]);
 
@@ -268,7 +273,7 @@ function WorkshopApp({ route }: { route: WorkshopRoute }) {
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {activeSection === "chats" ? (
             <>
-              <main className="flex-1 overflow-y-auto">
+              <main ref={mainRef} className="flex-1 overflow-y-auto">
                 <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6">
                   {messages.map((msg) => (
                     <ChatMessage key={msg.id} message={msg} />

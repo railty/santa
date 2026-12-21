@@ -683,7 +683,38 @@ export const useChatStore = create<ChatState>()(
 
             useVideosStore.getState().upsertJob(job);
 
-            const messagesWithJob = [...get().messages, jobMsg];
+            const currentMessages = get().messages;
+            let targetScriptIdx = script.sourceMessageId
+              ? currentMessages.findIndex(
+                  (m) => m.id === script.sourceMessageId && Boolean(m.script),
+                )
+              : -1;
+            if (targetScriptIdx === -1) {
+              for (let i = currentMessages.length - 1; i >= 0; i--) {
+                if (currentMessages[i].script) {
+                  targetScriptIdx = i;
+                  break;
+                }
+              }
+            }
+
+            const updatedWithGeneratedFlag =
+              targetScriptIdx >= 0
+                ? currentMessages.map((m, idx) =>
+                    idx === targetScriptIdx && m.script
+                      ? {
+                          ...m,
+                          script: {
+                            ...m.script,
+                            sceneId: effectiveScene,
+                            generatedJobId: job.id,
+                          },
+                        }
+                      : m,
+                  )
+                : currentMessages;
+
+            const messagesWithJob = [...updatedWithGeneratedFlag, jobMsg];
             set({
               isStartingJob: false,
               activeJobId: job.id,

@@ -66,6 +66,7 @@ export function SampleVideoModal({ preview, onClose }: SampleVideoModalProps) {
               poster={preview.posterUrl}
               controls
               autoPlay
+              preload="metadata"
               playsInline
               className="aspect-[9/16] max-h-[60vh] w-full bg-black object-contain"
             />

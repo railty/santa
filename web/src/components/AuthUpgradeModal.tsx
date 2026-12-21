@@ -1,6 +1,7 @@
-import { AlertTriangle, ArrowLeft, KeyRound, Loader2, Mail, Sparkles, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, KeyRound, Loader2, Mail, Sparkles, Wallet, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useAuthStore } from "../store/useAuthStore";
+import { formatCents, useCreditsStore } from "../store/useCreditsStore";
 
 function isEmbeddedInAppBrowser(): boolean {
   if (typeof navigator === "undefined") return false;
@@ -13,7 +14,6 @@ export function AuthUpgradeModal() {
   const closeUpgradeModal = useAuthStore((s) => s.closeUpgradeModal);
   const pendingScript = useAuthStore((s) => s.pendingScript);
   const otpEmail = useAuthStore((s) => s.otpEmail);
-  const otpMode = useAuthStore((s) => s.otpMode);
   const isSubmitting = useAuthStore((s) => s.isSubmitting);
   const authError = useAuthStore((s) => s.authError);
   const requestEmailUpgrade = useAuthStore((s) => s.requestEmailUpgrade);
@@ -21,11 +21,22 @@ export function AuthUpgradeModal() {
   const resetOtpStep = useAuthStore((s) => s.resetOtpStep);
   const continueWithGoogle = useAuthStore((s) => s.continueWithGoogle);
 
+  const balanceCents = useCreditsStore((s) => s.balanceCents);
+  const promoBalanceCents = useCreditsStore((s) => s.promoBalanceCents);
+  const pricing = useCreditsStore((s) => s.pricing);
+
   const [emailInput, setEmailInput] = useState("");
   const [otpInput, setOtpInput] = useState("");
   const inAppWebView = isEmbeddedInAppBrowser();
 
   if (!open) return null;
+
+  const pendingDuration = pendingScript?.durationMode ?? "30s";
+  const pendingCostCents =
+    pendingDuration === "15s" ? pricing.price15sCents : pricing.price30sCents;
+  const coveredByCredit = balanceCents >= pendingCostCents;
+  const coveredByFreeCredit = coveredByCredit && promoBalanceCents >= pendingCostCents;
+  const remainingCents = Math.max(0, balanceCents - pendingCostCents);
 
   const handleEmailSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -74,11 +85,48 @@ export function AuthUpgradeModal() {
           </div>
         </div>
 
-        <p className="mb-5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+        <p className="mb-4 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
           {inAppWebView
             ? "You don't need to wait on this page. Enter your email for a quick 6-digit code — we'll start filming right away and email you a link as soon as your video is ready."
             : "You don't need to wait on this page. Add your email or continue with Google — we'll queue the video right away and email you a link as soon as it's ready to watch and download."}
         </p>
+
+        {pendingScript && (
+          <div className="mb-5 rounded-xl border border-emerald-500/25 bg-emerald-50/80 px-3.5 py-3 text-xs text-emerald-950 dark:border-emerald-400/20 dark:bg-emerald-500/10 dark:text-emerald-100">
+            <div className="flex items-center justify-between gap-2 font-semibold">
+              <span className="inline-flex items-center gap-1.5 text-emerald-800 dark:text-emerald-300">
+                <Wallet className="h-3.5 w-3.5 shrink-0" />
+                {coveredByFreeCredit
+                  ? "Covered by free welcome credit"
+                  : coveredByCredit
+                    ? "Covered by your credit balance"
+                    : `${pendingDuration} video cost`}
+              </span>
+              {coveredByCredit && (
+                <span className="rounded-full bg-emerald-600/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-400/20 dark:text-emerald-200">
+                  $0.00 due today
+                </span>
+              )}
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] text-emerald-900/85 dark:text-emerald-200/85">
+              <span>
+                {pendingDuration} video:{" "}
+                <strong className="font-mono font-semibold">-{formatCents(pendingCostCents)}</strong>{" "}
+                from <span className="font-mono">{formatCents(balanceCents)}</span>
+              </span>
+              {coveredByCredit && (
+                <span>
+                  Remaining:{" "}
+                  <strong className="font-mono font-semibold">{formatCents(remainingCents)}</strong>
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-[10.5px] text-emerald-800/75 dark:text-emerald-300/75">
+              New accounts start with {formatCents(pricing.welcomeCreditCents)} free credit; returning
+              accounts use their saved balance.
+            </p>
+          </div>
+        )}
 
         {authError && (
           <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:bg-red-950/60 dark:text-red-200">
@@ -193,9 +241,7 @@ export function AuthUpgradeModal() {
               <strong className="font-semibold">{otpEmail}</strong>.
               {inAppWebView
                 ? " Stay on this screen and enter the 6-digit code below to start filming right away."
-                : otpMode === "existing_signin"
-                  ? " Welcome back — enter the 6-digit code below (or click the email link) to sign in."
-                  : " Enter the 6-digit code below (or click the confirmation link in your email)."}
+                : " Enter the 6-digit code below (or click the link in your email) to verify and continue."}
             </div>
 
             <div>

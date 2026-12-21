@@ -39,7 +39,9 @@ export async function resolveOptionalUser(
     return {
       id: data.user.id,
       email: data.user.email ?? null,
-      isAnonymous: Boolean(data.user.is_anonymous || !data.user.email),
+      isAnonymous: Boolean(
+        data.user.is_anonymous || !data.user.email || !data.user.email_confirmed_at,
+      ),
     };
   } catch {
     return null;
@@ -75,12 +77,14 @@ export async function verifyAuthenticatedUser(
     };
   }
 
-  const isAnonymous = Boolean(data.user.is_anonymous || !data.user.email);
+  const isAnonymous = Boolean(
+    data.user.is_anonymous || !data.user.email || !data.user.email_confirmed_at,
+  );
   if (isAnonymous || !data.user.email) {
     return {
       ok: false,
       status: 403,
-      error: "Please add your email or continue with Google so we can email you when the video is ready.",
+      error: "Please verify your email or continue with Google so we can email you when the video is ready.",
     };
   }
 

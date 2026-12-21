@@ -15,6 +15,10 @@ export interface SantaScriptDraft {
   durationMode: DurationMode;
   sceneId?: SantaSceneSelection;
   lines: string[];
+  /** Client-only link to the chat message that holds this script */
+  sourceMessageId?: string;
+  /** Job ID once this script has been submitted to the queue */
+  generatedJobId?: string;
 }
 
 export interface VideoJob {

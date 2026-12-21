@@ -167,8 +167,7 @@ export function VideoDetailPane() {
               </h2>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {formatDateTime(selectedJob.createdAt)} ·{" "}
-                {selectedJob.durationSec ? `${selectedJob.durationSec}s` : selectedJob.durationMode} ·{" "}
-                {selectedJob.provider}
+                {selectedJob.durationSec ? `${selectedJob.durationSec}s` : selectedJob.durationMode}
               </p>
             </div>
 
@@ -177,6 +176,7 @@ export function VideoDetailPane() {
                 key={selectedJob.id}
                 src={selectedJob.videoUrl}
                 controls
+                preload="metadata"
                 playsInline
                 className="aspect-[9/16] w-full bg-black object-contain"
               />
