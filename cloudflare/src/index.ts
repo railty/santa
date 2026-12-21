@@ -77,6 +77,7 @@ interface OptionalUser {
 
 interface EnqueueWithCreditResult {
   ok: boolean;
+  deduplicated?: boolean;
   code?: string;
   error?: string;
   job?: SantaVideoJobRow;
@@ -930,7 +931,13 @@ async function handleCreateVideo(
     return json({ error: auth.error }, auth.status);
   }
 
-  let body: { childName?: string; lines?: string[]; durationMode?: DurationMode; sceneId?: string };
+  let body: {
+    childName?: string;
+    lines?: string[];
+    durationMode?: DurationMode;
+    sceneId?: string;
+    idempotencyKey?: string;
+  };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -943,6 +950,10 @@ async function handleCreateVideo(
     : [];
   const durationMode: DurationMode = body.durationMode === "15s" ? "15s" : "30s";
   const sceneId = resolveSceneId(body.sceneId);
+  const rawIdempotencyKey =
+    request.headers.get("Idempotency-Key") ??
+    (typeof body.idempotencyKey === "string" ? body.idempotencyKey : "");
+  const idempotencyKey = rawIdempotencyKey.trim().slice(0, 128) || null;
 
   if (!childName || lines.length === 0 || lines.length > 6) {
     return json({ error: "Invalid video request: childName and 1-6 script lines are required." }, 400);
@@ -960,6 +971,7 @@ async function handleCreateVideo(
         p_child_name: childName,
         p_duration_mode: durationMode,
         p_payload: { childName, lines, durationMode, sceneId },
+        p_idempotency_key: idempotencyKey,
       }),
     },
   );
@@ -987,6 +999,18 @@ async function handleCreateVideo(
   const row = result.job;
   if (!row) {
     return json({ error: "Failed to enqueue video job" }, 500);
+  }
+
+  if (result.deduplicated) {
+    return json(
+      {
+        job: rowToVideoJob(row, env),
+        balanceCents: result.balanceCents,
+        costCents: 0,
+        deduplicated: true,
+      },
+      200,
+    );
   }
 
   const origin = new URL(request.url).origin;

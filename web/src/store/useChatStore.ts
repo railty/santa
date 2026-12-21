@@ -671,21 +671,23 @@ export const useChatStore = create<ChatState>()(
               : useUiStore.getState().defaultScene);
 
           try {
-            const { job, balanceCents, costCents } = await startVideoGeneration({
+            const { job, balanceCents, costCents, deduplicated } = await startVideoGeneration({
               ...script,
               durationMode: effectiveDuration,
               sceneId: effectiveScene,
             });
 
-            trackVideoGenerated({
-              jobId: job.id,
-              durationMode: job.durationMode,
-              sceneId: job.sceneId ?? effectiveScene,
-              valueCents:
-                typeof costCents === "number"
-                  ? costCents
-                  : useCreditsStore.getState().getPriceForDuration(effectiveDuration),
-            });
+            if (!deduplicated) {
+              trackVideoGenerated({
+                jobId: job.id,
+                durationMode: job.durationMode,
+                sceneId: job.sceneId ?? effectiveScene,
+                valueCents:
+                  typeof costCents === "number"
+                    ? costCents
+                    : useCreditsStore.getState().getPriceForDuration(effectiveDuration),
+              });
+            }
 
             if (typeof balanceCents === "number") {
               useCreditsStore.getState().setBalanceCents(balanceCents);
@@ -734,7 +736,10 @@ export const useChatStore = create<ChatState>()(
                   )
                 : currentMessages;
 
-            const messagesWithJob = [...updatedWithGeneratedFlag, jobMsg];
+            const alreadyHasJobMsg = updatedWithGeneratedFlag.some((m) => m.id === jobMsgId);
+            const messagesWithJob = alreadyHasJobMsg
+              ? updatedWithGeneratedFlag
+              : [...updatedWithGeneratedFlag, jobMsg];
             set({
               isStartingJob: false,
               activeJobId: job.id,

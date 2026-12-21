@@ -79,6 +79,7 @@ export interface CreditSummary {
 
 export interface EnqueueWithCreditResult {
   ok: boolean;
+  deduplicated?: boolean;
   code?: string;
   error?: string;
   job?: SantaVideoJobRow;
@@ -353,6 +354,7 @@ export async function enqueueSupabaseJobWithCredit(params: {
   durationMode: "15s" | "30s";
   sceneId?: SantaSceneId;
   provider?: QueueTargetProvider;
+  idempotencyKey?: string | null;
 }): Promise<EnqueueWithCreditResult> {
   const client = requireAdmin();
   const payload: SantaVideoJobPayload = {
@@ -369,6 +371,7 @@ export async function enqueueSupabaseJobWithCredit(params: {
     p_child_name: params.childName,
     p_duration_mode: params.durationMode,
     p_payload: payload,
+    p_idempotency_key: params.idempotencyKey ?? null,
   });
 
   if (error || !data) {

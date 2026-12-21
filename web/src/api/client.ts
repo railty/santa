@@ -49,13 +49,34 @@ export async function sendSantaChat(
   return data;
 }
 
+function buildVideoIdempotencyKey(script: SantaScriptDraft): string {
+  const basis = script.sourceMessageId
+    ? `msg:${script.sourceMessageId}:${script.durationMode}:${script.sceneId ?? "random"}`
+    : `draft:${script.childName.trim().toLowerCase()}:${script.durationMode}:${script.lines.join("|")}`;
+  // Fast deterministic FNV-1a 32-bit hex hash + prefix to stay well under 128 chars
+  let h = 0x811c9dc5;
+  for (let i = 0; i < basis.length; i++) {
+    h ^= basis.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  const hashHex = (h >>> 0).toString(16).padStart(8, "0");
+  return script.sourceMessageId
+    ? `santa:${script.sourceMessageId.slice(0, 64)}:${hashHex}`
+    : `santa:draft:${hashHex}`;
+}
+
 export async function startVideoGeneration(
   script: SantaScriptDraft,
-): Promise<{ job: VideoJob; balanceCents?: number; costCents?: number }> {
+): Promise<{ job: VideoJob; balanceCents?: number; costCents?: number; deduplicated?: boolean }> {
   const authHeaders = await getAuthHeaders();
+  const idempotencyKey = buildVideoIdempotencyKey(script);
   const res = await fetch("/api/videos", {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeaders },
+    headers: {
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+      ...authHeaders,
+    },
     body: JSON.stringify({
       childName: script.childName,
       lines: script.lines,
@@ -78,6 +99,7 @@ export async function startVideoGeneration(
     job: data.job,
     balanceCents: typeof data.balanceCents === "number" ? data.balanceCents : undefined,
     costCents: typeof data.costCents === "number" ? data.costCents : undefined,
+    deduplicated: Boolean(data.deduplicated),
   };
 }
 

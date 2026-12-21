@@ -158,6 +158,7 @@ const GenerateVideoSchema = z.object({
   lines: z.array(z.string().trim().min(1)).min(1).max(6),
   durationMode: z.enum(["15s", "30s"]).default("30s"),
   sceneId: z.string().trim().optional(),
+  idempotencyKey: z.string().trim().max(128).optional(),
 });
 
 function slugify(text: string): string {
@@ -248,6 +249,12 @@ app.post("/api/videos", async (req, res) => {
       return;
     }
 
+    const headerKey =
+      typeof req.headers["idempotency-key"] === "string"
+        ? req.headers["idempotency-key"].trim().slice(0, 128)
+        : "";
+    const idempotencyKey = headerKey || parsed.data.idempotencyKey || null;
+
     try {
       const result = await enqueueSupabaseJobWithCredit({
         userId: auth.user.id,
@@ -256,6 +263,7 @@ app.post("/api/videos", async (req, res) => {
         lines: parsed.data.lines,
         durationMode: parsed.data.durationMode,
         sceneId: resolvedSceneId,
+        idempotencyKey,
       });
 
       if (!result.ok) {
@@ -272,6 +280,17 @@ app.post("/api/videos", async (req, res) => {
       const row = result.job;
       if (!row) {
         res.status(500).json({ error: "Failed to enqueue video job" });
+        return;
+      }
+
+      if (result.deduplicated) {
+        const job = await rowToVideoJob(row);
+        res.status(200).json({
+          job,
+          balanceCents: result.balanceCents,
+          costCents: 0,
+          deduplicated: true,
+        });
         return;
       }
 
