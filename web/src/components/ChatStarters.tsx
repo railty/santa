@@ -55,9 +55,7 @@ const STARTER_EXAMPLES: readonly StarterExample[] = [
     sceneId: "northern_lights",
     sceneLabel: "Northern Lights Porch",
     thumbnail: "/scenes/northern_lights.jpg",
-    sampleVideo: "/api/media/samples/northern_lights.jpg".endsWith(".mp4")
-      ? "/api/media/samples/northern_lights.mp4?v=2"
-      : "/api/media/samples/northern_lights.mp4?v=2",
+    sampleVideo: "/api/media/samples/northern_lights.mp4?v=2",
     shortPrompt:
       "Leo, 4 — loves dinosaurs & trains, learned to ride his bike, feeds the puppy",
     fullPrompt:
