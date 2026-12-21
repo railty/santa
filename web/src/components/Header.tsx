@@ -1,4 +1,4 @@
-import { Film, LogIn, LogOut, Menu, Moon, Sparkles, Sun, UserCheck, Wallet } from "lucide-react";
+import { Film, Gift, LogIn, LogOut, Menu, Moon, Sparkles, Sun, UserCheck, Wallet } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
 import { formatCents, useCreditsStore } from "../store/useCreditsStore";
@@ -22,7 +22,11 @@ export function Header() {
   const setMobileDrawerOpen = useUiStore((s) => s.setMobileDrawerOpen);
 
   const balanceCents = useCreditsStore((s) => s.balanceCents);
+  const pricing = useCreditsStore((s) => s.pricing);
   const openCreditsModal = useCreditsStore((s) => s.openCreditsModal);
+
+  const isWelcomeGift =
+    isAnonymous && pricing.welcomeCreditCents > 0 && balanceCents === pricing.welcomeCreditCents;
 
   return (
     <header className="z-20 shrink-0 border-b border-slate-200 bg-white/90 backdrop-blur-md dark:border-white/10 dark:bg-slate-950/85">
@@ -67,7 +71,8 @@ export function Header() {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <h1 className="truncate text-sm font-semibold tracking-tight text-slate-900 sm:text-base dark:text-white">
-                Santa&apos;s Video Workshop
+                <span className="sm:hidden">MeetSanta</span>
+                <span className="hidden sm:inline">Santa&apos;s Video Workshop</span>
               </h1>
               <Sparkles className="hidden h-4 w-4 shrink-0 text-amber-500 sm:block dark:text-amber-400" />
             </div>
@@ -81,7 +86,7 @@ export function Header() {
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <div
-            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+            className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 sm:inline-flex dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
             title={`This chat is set to ${durationMode} video length`}
           >
             <Film className="h-3.5 w-3.5 text-red-600 dark:text-amber-400" />
@@ -91,11 +96,28 @@ export function Header() {
           <button
             type="button"
             onClick={() => openCreditsModal(null)}
-            title="Workshop credits — click to redeem a coupon or view pricing"
-            className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25"
+            title={
+              isWelcomeGift
+                ? "Free welcome gift credit — click to view pricing or redeem a coupon"
+                : "Workshop credits — click to redeem a coupon or view pricing"
+            }
+            className={
+              isWelcomeGift
+                ? "inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:bg-emerald-500/25"
+                : "inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25"
+            }
           >
-            <Wallet className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-            <span className="font-mono">{formatCents(balanceCents)}</span>
+            {isWelcomeGift ? (
+              <>
+                <Gift className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>{formatCents(balanceCents)} Free</span>
+              </>
+            ) : (
+              <>
+                <Wallet className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                <span className="font-mono">{formatCents(balanceCents)}</span>
+              </>
+            )}
           </button>
 
           <button

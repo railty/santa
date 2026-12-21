@@ -2,6 +2,12 @@ import { AlertTriangle, ArrowLeft, KeyRound, Loader2, Mail, Sparkles, X } from "
 import { useState, type FormEvent } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 
+function isEmbeddedInAppBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  return /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|TikTok|Snapchat/i.test(ua);
+}
+
 export function AuthUpgradeModal() {
   const open = useAuthStore((s) => s.upgradeModalOpen);
   const closeUpgradeModal = useAuthStore((s) => s.closeUpgradeModal);
@@ -17,6 +23,7 @@ export function AuthUpgradeModal() {
 
   const [emailInput, setEmailInput] = useState("");
   const [otpInput, setOtpInput] = useState("");
+  const inAppWebView = isEmbeddedInAppBrowser();
 
   if (!open) return null;
 
@@ -68,9 +75,9 @@ export function AuthUpgradeModal() {
         </div>
 
         <p className="mb-5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          You don&apos;t need to wait on this page. Add your email or continue with Google — we&apos;ll
-          queue the video right away and email you a link as soon as it&apos;s ready to watch and
-          download.
+          {inAppWebView
+            ? "You don't need to wait on this page. Enter your email for a quick 6-digit code — we'll start filming right away and email you a link as soon as your video is ready."
+            : "You don't need to wait on this page. Add your email or continue with Google — we'll queue the video right away and email you a link as soon as it's ready to watch and download."}
         </p>
 
         {authError && (
@@ -82,42 +89,46 @@ export function AuthUpgradeModal() {
 
         {!otpEmail ? (
           <div className="space-y-4">
-            <button
-              type="button"
-              onClick={() => void continueWithGoogle()}
-              disabled={isSubmitting}
-              className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/15 dark:hover:bg-slate-100"
-            >
-              {isSubmitting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="#4285F4"
-                    d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
-                  />
-                </svg>
-              )}
-              <span>Continue with Google</span>
-            </button>
+            {!inAppWebView && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void continueWithGoogle()}
+                  disabled={isSubmitting}
+                  className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/15 dark:hover:bg-slate-100"
+                >
+                  {isSubmitting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="#4285F4"
+                        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                      />
+                    </svg>
+                  )}
+                  <span>Continue with Google</span>
+                </button>
 
-            <div className="flex items-center gap-3 text-xs text-slate-400 dark:text-slate-500">
-              <div className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
-              <span>or use email</span>
-              <div className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
-            </div>
+                <div className="flex items-center gap-3 text-xs text-slate-400 dark:text-slate-500">
+                  <div className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
+                  <span>or use email</span>
+                  <div className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
+                </div>
+              </>
+            )}
 
             <form onSubmit={handleEmailSubmit} className="space-y-3">
               <div>
@@ -178,10 +189,13 @@ export function AuthUpgradeModal() {
         ) : (
           <form onSubmit={handleOtpSubmit} className="space-y-4">
             <div className="rounded-xl border border-amber-500/25 bg-amber-50 px-3.5 py-3 text-xs leading-relaxed text-amber-900 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-100">
-              We sent a verification code to <strong className="font-semibold">{otpEmail}</strong>.
-              {otpMode === "existing_signin"
-                ? " Welcome back — enter the 6-digit code below (or click the email link) to sign in."
-                : " Enter the 6-digit code below (or click the confirmation link in your email)."}
+              We sent a 6-digit verification code to{" "}
+              <strong className="font-semibold">{otpEmail}</strong>.
+              {inAppWebView
+                ? " Stay on this screen and enter the 6-digit code below to start filming right away."
+                : otpMode === "existing_signin"
+                  ? " Welcome back — enter the 6-digit code below (or click the email link) to sign in."
+                  : " Enter the 6-digit code below (or click the confirmation link in your email)."}
             </div>
 
             <div>
