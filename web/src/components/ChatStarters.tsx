@@ -166,11 +166,11 @@ export function ChatStarters() {
           <span>Tap a sample to watch — AI-generated Santa, personalized for your child:</span>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5">
+        <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
           {STARTER_EXAMPLES.map((example) => (
             <div
               key={example.id}
-              className="overflow-hidden rounded-xl border border-slate-200 bg-white p-2 shadow-2xs transition hover:border-amber-400/60 hover:shadow-md dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-amber-400/45 dark:hover:bg-white/[0.06]"
+              className="overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-2xs transition hover:border-amber-400/60 hover:shadow-md sm:p-2 dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-amber-400/45 dark:hover:bg-white/[0.06]"
             >
               {/* Whole card plays the sample */}
               <button
@@ -178,9 +178,9 @@ export function ChatStarters() {
                 onClick={() => openSample(example)}
                 aria-label={`Play ${example.sceneLabel} sample video`}
                 title={`Play ${example.sceneLabel} sample video`}
-                className="group flex w-full items-center gap-2.5 rounded-lg px-1 py-0.5 text-left"
+                className="group flex w-full flex-col items-stretch gap-1.5 rounded-lg text-left"
               >
-                <span className="relative h-20 w-14 shrink-0 overflow-hidden rounded-lg bg-slate-900 ring-1 ring-slate-200 transition group-hover:ring-2 group-hover:ring-amber-400 dark:ring-white/15 dark:group-hover:ring-amber-400">
+                <span className="relative block h-24 w-full shrink-0 overflow-hidden rounded-lg bg-slate-900 ring-1 ring-slate-200 transition group-hover:ring-2 group-hover:ring-amber-400 sm:h-36 dark:ring-white/15 dark:group-hover:ring-amber-400">
                   <video
                     src={example.sampleVideo}
                     poster={example.thumbnail}
@@ -195,19 +195,19 @@ export function ChatStarters() {
                     </span>
                   </span>
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="mb-0.5 block text-xs font-semibold text-amber-700 dark:text-amber-300">
+                <span className="min-w-0 px-0.5">
+                  <span className="mb-0.5 block text-[11px] leading-tight font-semibold text-amber-700 sm:text-xs dark:text-amber-300">
                     {example.sceneLabel}
-                    <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-white/10 dark:text-slate-300">
+                    <span className="ml-1.5 hidden rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 sm:inline-block dark:bg-white/10 dark:text-slate-300">
                       Sample
                     </span>
                   </span>
-                  <span className="line-clamp-2 block text-xs leading-snug text-slate-700 dark:text-slate-200">
+                  <span className="hidden text-xs leading-snug text-slate-700 sm:line-clamp-2 dark:text-slate-200">
                     &ldquo;{example.shortPrompt}&rdquo;
                   </span>
                 </span>
               </button>
-              <div className="mt-1 flex justify-end pr-1">
+              <div className="mt-1 hidden justify-end pr-1 sm:flex">
                 <button
                   type="button"
                   disabled={isDrafting}
