@@ -76,6 +76,19 @@ export function trackSampleVideoClick(
   })();
 }
 
+/** Fired when a visitor submits the quick-start form (before script drafting) */
+export function trackQuickStartSubmit(params: { hasProudMoment: boolean; hasAge: boolean }) {
+  safeFbq("trackCustom", "QuickStartSubmit", {
+    has_proud_moment: params.hasProudMoment,
+    has_age: params.hasAge,
+  });
+  safeGtag("quick_start_submit", {
+    has_proud_moment: params.hasProudMoment,
+    has_age: params.hasAge,
+  });
+  safeUet("quick_start_submit", {});
+}
+
 /** Fired when Santa drafts a personalized script or user opens a sample video */
 export function trackViewContent(params: {
   contentName: string;
