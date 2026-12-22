@@ -45,7 +45,7 @@ export function App() {
           </div>
         }
       >
-        <AdminPage />
+        <AdminPage userId={route.userId} />
       </Suspense>
     );
   }

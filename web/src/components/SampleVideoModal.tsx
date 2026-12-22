@@ -1,8 +1,11 @@
 import { Play, Sparkles, X } from "lucide-react";
 import { useEffect } from "react";
-import { trackViewContent } from "../lib/analytics";
+import { trackSampleVideoClick, trackViewContent } from "../lib/analytics";
+import type { SantaSceneId } from "../types";
 
 export interface SampleVideoPreview {
+  videoId: SantaSceneId;
+  source: "chat_starter" | "scene_picker";
   title: string;
   videoUrl: string;
   posterUrl: string;
@@ -19,6 +22,7 @@ interface SampleVideoModalProps {
 export function SampleVideoModal({ preview, onClose }: SampleVideoModalProps) {
   useEffect(() => {
     if (!preview) return;
+    trackSampleVideoClick(preview.videoId, preview.source);
     trackViewContent({
       contentName: `Sample Video: ${preview.title}`,
       contentCategory: "sample_video",

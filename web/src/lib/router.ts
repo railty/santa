@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 export type AppRoute =
-  | { kind: "admin" }
+  | { kind: "admin"; userId: string | null }
   | { kind: "terms" }
   | { kind: "privacy" }
   | { kind: "watch"; jobId: string }
@@ -9,6 +9,7 @@ export type AppRoute =
   | { kind: "videos"; jobId: string | null }
   | { kind: "settings" };
 
+export const ADMIN_BASE_PATH = "/claus";
 export const CHATS_BASE_PATH = "/chats";
 export const VIDEOS_BASE_PATH = "/videos";
 export const SETTINGS_PATH = "/settings";
@@ -22,8 +23,12 @@ function safeDecode(segment: string): string {
 }
 
 export function parsePath(pathname: string): AppRoute {
+  const adminUserMatch = pathname.match(/^\/claus\/users\/([^/]+)(?:\/.*)?$/);
+  if (adminUserMatch) {
+    return { kind: "admin", userId: safeDecode(adminUserMatch[1]) };
+  }
   if (/^\/claus(?:\/.*)?$/.test(pathname)) {
-    return { kind: "admin" };
+    return { kind: "admin", userId: null };
   }
   if (/^\/terms(?:\/.*)?$/.test(pathname)) {
     return { kind: "terms" };
@@ -58,6 +63,10 @@ export function parsePath(pathname: string): AppRoute {
   }
 
   return { kind: "chats", conversationId: null };
+}
+
+export function buildAdminPath(userId?: string | null): string {
+  return userId ? `${ADMIN_BASE_PATH}/users/${encodeURIComponent(userId)}` : ADMIN_BASE_PATH;
 }
 
 export function buildChatPath(conversationId?: string | null): string {

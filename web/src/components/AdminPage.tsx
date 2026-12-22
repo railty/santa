@@ -13,6 +13,7 @@ import {
   LogIn,
   LogOut,
   Mail,
+  Play,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -44,7 +45,9 @@ import {
   type AdminStripePayment,
   type AdminVideoSettings,
 } from "../api/admin";
+import { ADMIN_BASE_PATH, buildAdminPath, navigateTo } from "../lib/router";
 import { useAuthStore } from "../store/useAuthStore";
+import { AdminUserDetailView } from "./AdminUserDetailView";
 import { AuthUpgradeModal } from "./AuthUpgradeModal";
 
 type AdminTab = "overview" | "payments" | "coupons" | "queue";
@@ -52,6 +55,33 @@ type JobFilter = "all" | "queued" | "running" | "completed" | "failed";
 
 const DOLLAR_OPTIONS: Array<10 | 25 | 50 | 100> = [10, 25, 50, 100];
 const DEFAULT_COUPON_EXPIRY_DAYS = 30;
+
+const FEATURED_DEMO_VIDEOS = [
+  {
+    id: "fireplace_cabin",
+    label: "Alvin · Cozy Fireplace Cabin",
+    shortLabel: "Alvin (Fireplace Cabin)",
+    thumbnail: "/scenes/fireplace_cabin.jpg",
+  },
+  {
+    id: "cookie_kitchen",
+    label: "Mia · Mrs. Claus's Cookie Kitchen",
+    shortLabel: "Mia (Cookie Kitchen)",
+    thumbnail: "/scenes/cookie_kitchen.jpg",
+  },
+  {
+    id: "northern_lights",
+    label: "Leo · Northern Lights Porch",
+    shortLabel: "Leo (Northern Lights)",
+    thumbnail: "/scenes/northern_lights.jpg",
+  },
+] as const;
+
+const OTHER_SAMPLE_VIDEO_LABELS: Record<string, { label: string; thumbnail: string }> = {
+  toy_workshop: { label: "Busy Toy Workshop", thumbnail: "/scenes/toy_workshop.jpg" },
+  reindeer_stable: { label: "Reindeer Stable & Sleigh", thumbnail: "/scenes/reindeer_stable.jpg" },
+  mailroom_globe: { label: "North Pole Mailroom & Globe", thumbnail: "/scenes/mailroom_globe.jpg" },
+};
 
 function getDefaultExpiresAtDate(daysFromNow = DEFAULT_COUPON_EXPIRY_DAYS): string {
   const date = new Date();
@@ -140,7 +170,7 @@ function StatCard({
   );
 }
 
-export function AdminPage() {
+export function AdminPage({ userId = null }: { userId?: string | null }) {
   const initAuth = useAuthStore((s) => s.initAuth);
   const authInitialized = useAuthStore((s) => s.initialized);
   const isAnonymous = useAuthStore((s) => s.isAnonymous);
@@ -243,16 +273,21 @@ export function AdminPage() {
       setAuthError({ status: 401, message: "Please sign in with an authorized admin email." });
       return;
     }
+    if (userId) {
+      setLoading(false);
+      setAuthError(null);
+      return;
+    }
     void loadAll(false);
-  }, [authInitialized, isAnonymous, userEmail, loadAll]);
+  }, [authInitialized, isAnonymous, userEmail, userId, loadAll]);
 
   useEffect(() => {
-    if (!autoRefresh || authError || isAnonymous) return;
+    if (!autoRefresh || authError || isAnonymous || userId) return;
     const timer = window.setInterval(() => {
       void loadAll(true);
     }, 10_000);
     return () => window.clearInterval(timer);
-  }, [autoRefresh, authError, isAnonymous, loadAll]);
+  }, [autoRefresh, authError, isAnonymous, userId, loadAll]);
 
   const handleGenerateCoupons = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -565,7 +600,7 @@ export function AdminPage() {
   }, [coupons, couponSearch]);
 
   // Loading auth state
-  if (!authInitialized || (loading && !overview && !authError)) {
+  if (!authInitialized || (!userId && loading && !overview && !authError)) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-slate-50 p-6 dark:bg-slate-950">
         <div className="flex items-center gap-3 text-slate-600 dark:text-slate-300">
@@ -634,6 +669,21 @@ export function AdminPage() {
         </div>
         <AuthUpgradeModal />
       </div>
+    );
+  }
+
+  // User detail sub-route: /claus/users/:userId
+  if (userId) {
+    return (
+      <>
+        <AdminUserDetailView
+          userId={userId}
+          adminEmail={adminEmail ?? userEmail}
+          onBack={() => navigateTo(ADMIN_BASE_PATH)}
+          onAuthError={setAuthError}
+        />
+        <AuthUpgradeModal />
+      </>
     );
   }
 
@@ -812,6 +862,113 @@ export function AdminPage() {
                 />
               </div>
             </section>
+
+            {/* Demo Video Clicks */}
+            {(() => {
+              const sv = overview.sampleVideos;
+              const statsById = new Map((sv?.byVideo ?? []).map((row) => [row.videoId, row]));
+              const featuredIds = new Set<string>(FEATURED_DEMO_VIDEOS.map((v) => v.id));
+              const extraVideos = (sv?.byVideo ?? []).filter(
+                (row) => !featuredIds.has(row.videoId) && row.total > 0,
+              );
+
+              return (
+                <section>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      <Play className="h-3.5 w-3.5 text-rose-500" />
+                      Demo Video Clicks
+                    </h2>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      Total:{" "}
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {sv?.total ?? 0}
+                      </span>
+                      {" · "}24h:{" "}
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {sv?.last24h ?? 0}
+                      </span>
+                      {" · "}7d:{" "}
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {sv?.last7d ?? 0}
+                      </span>
+                      {" · "}Unique users:{" "}
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {sv?.uniqueUsers ?? 0}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    {FEATURED_DEMO_VIDEOS.map((demo) => {
+                      const row = statsById.get(demo.id);
+                      const total = row?.total ?? 0;
+                      const last24h = row?.last24h ?? 0;
+                      const last7d = row?.last7d ?? 0;
+                      const uniqueUsers = row?.uniqueUsers ?? 0;
+                      const starterClicks = row?.starterClicks ?? 0;
+                      const scenePickerClicks = row?.scenePickerClicks ?? 0;
+
+                      return (
+                        <div
+                          key={demo.id}
+                          className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70"
+                        >
+                          <img
+                            src={demo.thumbnail}
+                            alt={demo.label}
+                            className="h-14 w-11 shrink-0 rounded-lg object-cover object-top ring-1 ring-slate-200 dark:ring-slate-700"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-xs font-medium text-slate-600 dark:text-slate-300">
+                              {demo.label}
+                            </div>
+                            <div className="mt-0.5 flex items-baseline gap-2">
+                              <span className="text-2xl font-bold text-slate-900 dark:text-white">
+                                {total}
+                              </span>
+                              <span className="text-xs text-slate-500 dark:text-slate-400">
+                                {total === 1 ? "click" : "clicks"}
+                              </span>
+                            </div>
+                            <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                              +{last24h} (24h) · +{last7d} (7d) · {uniqueUsers} unique
+                            </div>
+                            {scenePickerClicks > 0 && (
+                              <div className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+                                Starter: {starterClicks} · Scene Picker: {scenePickerClicks}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {extraVideos.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                      <span className="font-medium">Other scene previews:</span>
+                      {extraVideos.map((row) => {
+                        const meta = OTHER_SAMPLE_VIDEO_LABELS[row.videoId];
+                        return (
+                          <span
+                            key={row.videoId}
+                            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                          >
+                            <span className="font-medium text-slate-700 dark:text-slate-200">
+                              {meta?.label ?? row.videoId}
+                            </span>
+                            <span>
+                              {row.total} (+{row.last24h} 24h)
+                            </span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
 
             {/* Video Provider Routing */}
             {renderProviderRoutingCard()}
@@ -1221,7 +1378,19 @@ export function AdminPage() {
                         <tr key={r.id}>
                           <td className="px-4 py-2 font-mono font-semibold">{r.code}</td>
                           <td className="px-4 py-2">{formatUsd(r.amountCents)}</td>
-                          <td className="px-4 py-2 font-mono text-slate-500">{r.userId}</td>
+                          <td className="px-4 py-2 font-mono text-slate-500">
+                            <a
+                              href={buildAdminPath(r.userId)}
+                              onClick={(e) => {
+                                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                                e.preventDefault();
+                                navigateTo(buildAdminPath(r.userId));
+                              }}
+                              className="text-rose-600 hover:underline dark:text-rose-400"
+                            >
+                              {r.userId}
+                            </a>
+                          </td>
                           <td className="px-4 py-2 text-slate-500">
                             {formatDateTime(r.redeemedAt)}
                           </td>
@@ -1300,7 +1469,17 @@ export function AdminPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
-                          {job.notifyEmail}
+                          <a
+                            href={buildAdminPath(job.userId)}
+                            onClick={(e) => {
+                              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                              e.preventDefault();
+                              navigateTo(buildAdminPath(job.userId));
+                            }}
+                            className="font-medium text-rose-600 hover:underline dark:text-rose-400"
+                          >
+                            {job.notifyEmail}
+                          </a>
                         </td>
                         <td className="px-4 py-3">
                           <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-semibold dark:bg-slate-800">
@@ -1520,10 +1699,20 @@ export function AdminPage() {
                           )}
                         </td>
                         <td className="px-4 py-3">
-                          <div className="font-medium text-slate-900 dark:text-white">
-                            {p.userEmail || "—"}
-                          </div>
-                          <div className="font-mono text-[10px] text-slate-400">{p.userId}</div>
+                          <a
+                            href={buildAdminPath(p.userId)}
+                            onClick={(e) => {
+                              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                              e.preventDefault();
+                              navigateTo(buildAdminPath(p.userId));
+                            }}
+                            className="block group"
+                          >
+                            <div className="font-medium text-rose-600 group-hover:underline dark:text-rose-400">
+                              {p.userEmail || "—"}
+                            </div>
+                            <div className="font-mono text-[10px] text-slate-400">{p.userId}</div>
+                          </a>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 font-mono font-semibold text-slate-900 dark:text-white">
                           {formatUsd(p.amountCents)}
@@ -1707,9 +1896,18 @@ export function AdminPage() {
                       <tr key={u.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                         <td className="px-5 py-2.5">
                           <div className="flex items-center gap-2">
-                            <span className="font-mono font-medium text-slate-900 dark:text-white">
+                            <a
+                              href={buildAdminPath(u.id)}
+                              onClick={(e) => {
+                                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                                e.preventDefault();
+                                setRegisteredUsersOpen(false);
+                                navigateTo(buildAdminPath(u.id));
+                              }}
+                              className="font-mono font-medium text-rose-600 hover:text-rose-700 hover:underline dark:text-rose-400 dark:hover:text-rose-300"
+                            >
                               {u.email}
-                            </span>
+                            </a>
                             <button
                               type="button"
                               onClick={() => void handleCopy(u.email, `user-email-${u.id}`)}

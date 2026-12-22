@@ -248,6 +248,8 @@ export function ChatStarters() {
                 type="button"
                 onClick={() =>
                   setActivePreview({
+                    videoId: example.sceneId,
+                    source: "chat_starter",
                     title: example.sceneLabel,
                     videoUrl: example.sampleVideo,
                     posterUrl: example.thumbnail,

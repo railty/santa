@@ -10,6 +10,7 @@ import { supabaseAdmin, verifyAuthenticatedUser } from "./services/supabase.js";
 
 const ALLOWED_DOLLARS = new Set([10, 25, 50, 100]);
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function generate6LetterCode(): string {
   const bytes = crypto.randomBytes(6);
@@ -90,6 +91,190 @@ export function createAdminRouter(): Router {
       return;
     }
     res.json({ users: Array.isArray(data) ? data : [] });
+  });
+
+  router.get("/users/:userId/chats/:chatId", async (req, res) => {
+    if (!supabaseAdmin) {
+      res.status(500).json({ error: "Supabase is not configured" });
+      return;
+    }
+
+    const userId = String(req.params.userId || "").trim();
+    const chatId = String(req.params.chatId || "").trim();
+    if (!UUID_REGEX.test(userId) || !UUID_REGEX.test(chatId)) {
+      res.status(400).json({ error: "Invalid user or chat ID." });
+      return;
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from("app_conversations")
+      .select("id,title,preview,messages,metadata,pinned,archived_at,created_at,updated_at")
+      .eq("id", chatId)
+      .eq("user_id", userId)
+      .eq("project", "santa")
+      .maybeSingle();
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    if (!data) {
+      res.status(404).json({ error: "Conversation not found." });
+      return;
+    }
+
+    res.json({
+      conversation: {
+        id: data.id,
+        title: data.title,
+        preview: data.preview,
+        pinned: Boolean(data.pinned),
+        archivedAt: data.archived_at,
+        metadata: data.metadata ?? {},
+        messages: Array.isArray(data.messages) ? data.messages : [],
+        createdAt: data.created_at,
+        updatedAt: data.updated_at,
+      },
+    });
+  });
+
+  router.get("/users/:userId", async (req, res) => {
+    if (!supabaseAdmin) {
+      res.status(500).json({ error: "Supabase is not configured" });
+      return;
+    }
+
+    const userId = String(req.params.userId || "").trim();
+    if (!UUID_REGEX.test(userId)) {
+      res.status(400).json({ error: "Invalid user ID." });
+      return;
+    }
+
+    const [authUserRes, walletRes, convsRes, jobsRes] = await Promise.all([
+      supabaseAdmin.auth.admin.getUserById(userId),
+      supabaseAdmin
+        .from("santa_credit_wallets")
+        .select("user_id,balance_cents,paid_balance_cents")
+        .eq("user_id", userId)
+        .maybeSingle(),
+      supabaseAdmin
+        .from("app_conversations")
+        .select("id,title,preview,metadata,pinned,archived_at,created_at,updated_at")
+        .eq("project", "santa")
+        .eq("user_id", userId)
+        .order("updated_at", { ascending: false })
+        .limit(200),
+      supabaseAdmin
+        .from("santa_video_jobs")
+        .select(
+          "id,user_id,notify_email,provider,status,stage,progress,child_name,duration_mode,payload,r2_key,video_url,attempts,max_attempts,locked_by,heartbeat_at,next_retry_at,error_message,cost_cents,refunded_at,queued_email_status,ready_email_status,failed_email_status,created_at,started_at,completed_at,updated_at",
+        )
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(200),
+    ]);
+
+    if (authUserRes.error || !authUserRes.data?.user) {
+      res.status(404).json({ error: authUserRes.error?.message || "User not found." });
+      return;
+    }
+
+    const authUser = authUserRes.data.user;
+    const balanceCents = walletRes.data?.balance_cents ?? 0;
+    const paidBalanceCents = walletRes.data?.paid_balance_cents ?? 0;
+    const nowIso = new Date().toISOString();
+
+    const jobs = (jobsRes.data || []).map((row) => {
+      let videoUrl = row.video_url ?? undefined;
+      if (row.status === "completed" && row.r2_key) {
+        videoUrl = config.r2.publicBaseUrl
+          ? `${config.r2.publicBaseUrl}/${row.r2_key.replace(/^\/+/, "")}`
+          : `/api/media/${row.r2_key.replace(/^\/+/, "")}`;
+      }
+
+      const isActive = row.status === "processing" || row.status === "uploading";
+      const isQueued = row.status === "queued";
+
+      const waitSec = row.started_at
+        ? diffSeconds(row.created_at, row.started_at)
+        : isQueued
+          ? diffSeconds(row.created_at, nowIso)
+          : null;
+
+      const runSec = row.started_at
+        ? row.completed_at
+          ? diffSeconds(row.started_at, row.completed_at)
+          : isActive
+            ? diffSeconds(row.started_at, nowIso)
+            : row.status === "failed"
+              ? diffSeconds(row.started_at, row.updated_at)
+              : null
+        : null;
+
+      const totalSec = row.completed_at
+        ? diffSeconds(row.created_at, row.completed_at)
+        : isActive || isQueued
+          ? diffSeconds(row.created_at, nowIso)
+          : row.status === "failed"
+            ? diffSeconds(row.created_at, row.updated_at)
+            : null;
+
+      return {
+        id: row.id,
+        userId: row.user_id,
+        notifyEmail: row.notify_email,
+        provider: row.provider,
+        status: row.status,
+        stage: row.stage,
+        progress: row.progress,
+        childName: row.child_name,
+        durationMode: row.duration_mode,
+        payload: row.payload ?? undefined,
+        videoUrl,
+        attempts: row.attempts,
+        maxAttempts: row.max_attempts,
+        lockedBy: row.locked_by,
+        heartbeatAt: row.heartbeat_at,
+        nextRetryAt: row.next_retry_at,
+        errorMessage: row.error_message,
+        costCents: row.cost_cents,
+        refundedAt: row.refunded_at,
+        queuedEmailStatus: row.queued_email_status,
+        readyEmailStatus: row.ready_email_status,
+        failedEmailStatus: row.failed_email_status,
+        createdAt: row.created_at,
+        startedAt: row.started_at,
+        completedAt: row.completed_at,
+        updatedAt: row.updated_at,
+        waitSec,
+        runSec,
+        totalSec,
+      };
+    });
+
+    res.json({
+      user: {
+        id: authUser.id,
+        email: authUser.email ?? null,
+        isAnonymous: Boolean(authUser.is_anonymous),
+        createdAt: authUser.created_at ?? null,
+        lastSignInAt: authUser.last_sign_in_at ?? null,
+        balanceCents,
+        paidBalanceCents,
+        promoBalanceCents: Math.max(0, balanceCents - paidBalanceCents),
+      },
+      conversations: (convsRes.data || []).map((c) => ({
+        id: c.id,
+        title: c.title,
+        preview: c.preview,
+        pinned: Boolean(c.pinned),
+        archivedAt: c.archived_at,
+        metadata: c.metadata ?? {},
+        createdAt: c.created_at,
+        updatedAt: c.updated_at,
+      })),
+      jobs,
+    });
   });
 
   router.get("/coupons", async (_req, res) => {

@@ -1,4 +1,5 @@
 import { supabase } from "../lib/supabase";
+import type { ChatMessageItem, ConversationMetadata } from "../types";
 
 export interface AdminUserCounts {
   total: number;
@@ -21,6 +22,16 @@ export interface AdminDurationTiming {
   avgRunSec: number | null;
   avgTotalSec: number | null;
   p50RunSec: number | null;
+}
+
+export interface AdminSampleVideoStat {
+  videoId: string;
+  total: number;
+  last24h: number;
+  last7d: number;
+  uniqueUsers: number;
+  starterClicks: number;
+  scenePickerClicks: number;
 }
 
 export interface AdminOverview {
@@ -68,6 +79,13 @@ export interface AdminOverview {
       byDurationMode: AdminDurationTiming[];
     };
   };
+  sampleVideos?: {
+    total: number;
+    last24h: number;
+    last7d: number;
+    uniqueUsers: number;
+    byVideo: AdminSampleVideoStat[];
+  };
 }
 
 export interface AdminCoupon {
@@ -92,6 +110,14 @@ export interface AdminCouponRedemption {
   redeemedAt: string;
 }
 
+export interface AdminJobPayload {
+  childName?: string;
+  durationMode?: "15s" | "30s";
+  sceneId?: string;
+  lines?: string[];
+  [key: string]: unknown;
+}
+
 export interface AdminJob {
   id: string;
   userId: string;
@@ -102,6 +128,7 @@ export interface AdminJob {
   progress: number;
   childName: string;
   durationMode: "15s" | "30s";
+  payload?: AdminJobPayload;
   videoUrl?: string;
   attempts: number;
   maxAttempts: number;
@@ -174,12 +201,57 @@ export interface AdminRegisteredUser {
   conversationCount: number;
 }
 
+export interface AdminUserProfile {
+  id: string;
+  email: string | null;
+  isAnonymous: boolean;
+  createdAt: string | null;
+  lastSignInAt: string | null;
+  balanceCents: number;
+  paidBalanceCents: number;
+  promoBalanceCents: number;
+}
+
+export interface AdminUserConversationSummary {
+  id: string;
+  title: string;
+  preview: string | null;
+  pinned: boolean;
+  archivedAt: string | null;
+  metadata: ConversationMetadata;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminUserConversationDetail extends AdminUserConversationSummary {
+  messages: ChatMessageItem[];
+}
+
+export interface AdminUserDetailResponse {
+  user: AdminUserProfile;
+  conversations: AdminUserConversationSummary[];
+  jobs: AdminJob[];
+}
+
 export async function fetchAdminOverview(): Promise<{ overview: AdminOverview; adminEmail: string }> {
   return adminFetch<{ overview: AdminOverview; adminEmail: string }>("/api/admin/overview");
 }
 
 export async function fetchAdminRegisteredUsers(): Promise<{ users: AdminRegisteredUser[] }> {
   return adminFetch<{ users: AdminRegisteredUser[] }>("/api/admin/users");
+}
+
+export async function fetchAdminUserDetail(userId: string): Promise<AdminUserDetailResponse> {
+  return adminFetch<AdminUserDetailResponse>(`/api/admin/users/${encodeURIComponent(userId)}`);
+}
+
+export async function fetchAdminUserConversation(
+  userId: string,
+  chatId: string,
+): Promise<{ conversation: AdminUserConversationDetail }> {
+  return adminFetch<{ conversation: AdminUserConversationDetail }>(
+    `/api/admin/users/${encodeURIComponent(userId)}/chats/${encodeURIComponent(chatId)}`,
+  );
 }
 
 export async function fetchAdminCoupons(): Promise<{

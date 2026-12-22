@@ -1,4 +1,5 @@
-import type { DurationMode, SantaSceneSelection } from "../types";
+import type { DurationMode, SantaSceneId, SantaSceneSelection } from "../types";
+import { supabase } from "./supabase";
 
 const REG_TRACKED_KEY = "santa_reg_tracked_uid_v1";
 
@@ -43,6 +44,36 @@ function safeUet(eventName: string, params?: Record<string, unknown>) {
   } catch {
     // ignore uet errors
   }
+}
+
+/** Records an exact sample/demo video click in Supabase via the Worker API */
+export function trackSampleVideoClick(
+  videoId: SantaSceneId,
+  source: "chat_starter" | "scene_picker" = "chat_starter",
+) {
+  if (typeof window === "undefined") return;
+  void (async () => {
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (supabase) {
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
+      }
+      await fetch("/api/events/sample-video", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ videoId, source }),
+        keepalive: true,
+      });
+    } catch {
+      // ignore analytics errors
+    }
+  })();
 }
 
 /** Fired when Santa drafts a personalized script or user opens a sample video */

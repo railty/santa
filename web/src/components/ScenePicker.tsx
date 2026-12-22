@@ -94,6 +94,8 @@ export function ScenePicker() {
                   type="button"
                   onClick={() =>
                     setActivePreview({
+                      videoId: scene.id,
+                      source: "scene_picker",
                       title: scene.title,
                       videoUrl: scene.sampleVideo!,
                       posterUrl: scene.thumbnail,

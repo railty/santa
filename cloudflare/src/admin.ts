@@ -73,6 +73,7 @@ interface AdminVideoJobRow {
   progress: number;
   child_name: string;
   duration_mode: "15s" | "30s";
+  payload?: Record<string, unknown> | null;
   r2_key: string | null;
   video_url: string | null;
   attempts: number;
@@ -91,6 +92,22 @@ interface AdminVideoJobRow {
   completed_at: string | null;
   updated_at: string;
 }
+
+interface AdminConversationRow {
+  id: string;
+  project: string;
+  user_id: string;
+  title: string;
+  preview: string | null;
+  messages?: unknown;
+  metadata: Record<string, unknown> | null;
+  pinned: boolean;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ALLOWED_DOLLARS = new Set([10, 25, 50, 100]);
 // Excludes ambiguous letters I and O for easier reading/typing
@@ -238,6 +255,7 @@ function mapAdminJob(row: AdminVideoJobRow, env: AdminEnv) {
     progress: row.progress,
     childName: row.child_name,
     durationMode: row.duration_mode,
+    payload: row.payload ?? undefined,
     videoUrl,
     attempts: row.attempts,
     maxAttempts: row.max_attempts,
@@ -325,6 +343,147 @@ export async function handleAdminRequest(
 
     const users = await res.json();
     return json({ users: Array.isArray(users) ? users : [] });
+  }
+
+  // GET /api/admin/users/:userId/chats/:chatId
+  const userChatMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/chats\/([^/]+)$/);
+  if (userChatMatch && request.method === "GET") {
+    const userId = decodeURIComponent(userChatMatch[1]).trim();
+    const chatId = decodeURIComponent(userChatMatch[2]).trim();
+    if (!UUID_REGEX.test(userId) || !UUID_REGEX.test(chatId)) {
+      return json({ error: "Invalid user or chat ID." }, 400);
+    }
+
+    const res = await fetch(
+      `${baseUrl}/rest/v1/app_conversations?id=eq.${encodeURIComponent(chatId)}&user_id=eq.${encodeURIComponent(userId)}&project=eq.santa&select=id,project,user_id,title,preview,messages,metadata,pinned,archived_at,created_at,updated_at&limit=1`,
+      { headers: supabaseHeaders(env) },
+    );
+    if (!res.ok) {
+      return json({ error: "Failed to load conversation." }, 500);
+    }
+    const rows = (await res.json()) as AdminConversationRow[];
+    const row = rows[0];
+    if (!row) {
+      return json({ error: "Conversation not found." }, 404);
+    }
+
+    return json({
+      conversation: {
+        id: row.id,
+        title: row.title,
+        preview: row.preview,
+        pinned: Boolean(row.pinned),
+        archivedAt: row.archived_at,
+        metadata: row.metadata ?? {},
+        messages: Array.isArray(row.messages) ? row.messages : [],
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      },
+    });
+  }
+
+  // GET /api/admin/users/:userId
+  const userDetailMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)$/);
+  if (userDetailMatch && request.method === "GET") {
+    const userId = decodeURIComponent(userDetailMatch[1]).trim();
+    if (!UUID_REGEX.test(userId)) {
+      return json({ error: "Invalid user ID." }, 400);
+    }
+
+    const jobSelectCols = [
+      "id",
+      "user_id",
+      "notify_email",
+      "provider",
+      "status",
+      "stage",
+      "progress",
+      "child_name",
+      "duration_mode",
+      "payload",
+      "r2_key",
+      "video_url",
+      "attempts",
+      "max_attempts",
+      "locked_by",
+      "heartbeat_at",
+      "next_retry_at",
+      "error_message",
+      "cost_cents",
+      "refunded_at",
+      "queued_email_status",
+      "ready_email_status",
+      "failed_email_status",
+      "created_at",
+      "started_at",
+      "completed_at",
+      "updated_at",
+    ].join(",");
+
+    const [authUserRes, walletRes, convsRes, jobsRes] = await Promise.all([
+      fetch(`${baseUrl}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+        headers: supabaseHeaders(env),
+      }),
+      fetch(
+        `${baseUrl}/rest/v1/santa_credit_wallets?user_id=eq.${encodeURIComponent(userId)}&select=user_id,balance_cents,paid_balance_cents&limit=1`,
+        { headers: supabaseHeaders(env) },
+      ),
+      fetch(
+        `${baseUrl}/rest/v1/app_conversations?project=eq.santa&user_id=eq.${encodeURIComponent(userId)}&select=id,project,user_id,title,preview,metadata,pinned,archived_at,created_at,updated_at&order=updated_at.desc&limit=200`,
+        { headers: supabaseHeaders(env) },
+      ),
+      fetch(
+        `${baseUrl}/rest/v1/santa_video_jobs?user_id=eq.${encodeURIComponent(userId)}&select=${jobSelectCols}&order=created_at.desc&limit=200`,
+        { headers: supabaseHeaders(env) },
+      ),
+    ]);
+
+    if (authUserRes.status === 404) {
+      return json({ error: "User not found." }, 404);
+    }
+    if (!authUserRes.ok) {
+      return json({ error: `Failed to load user (${authUserRes.status}).` }, 500);
+    }
+
+    const authUser = (await authUserRes.json()) as {
+      id: string;
+      email?: string | null;
+      is_anonymous?: boolean;
+      created_at?: string;
+      last_sign_in_at?: string | null;
+    };
+
+    const walletRows = walletRes.ok ? ((await walletRes.json()) as WalletBalanceRow[]) : [];
+    const wallet = walletRows[0];
+    const balanceCents = wallet?.balance_cents ?? 0;
+    const paidBalanceCents = wallet?.paid_balance_cents ?? 0;
+
+    const convRows = convsRes.ok ? ((await convsRes.json()) as AdminConversationRow[]) : [];
+    const jobRows = jobsRes.ok ? ((await jobsRes.json()) as AdminVideoJobRow[]) : [];
+
+    return json({
+      user: {
+        id: authUser.id,
+        email: authUser.email ?? null,
+        isAnonymous: Boolean(authUser.is_anonymous),
+        createdAt: authUser.created_at ?? null,
+        lastSignInAt: authUser.last_sign_in_at ?? null,
+        balanceCents,
+        paidBalanceCents,
+        promoBalanceCents: Math.max(0, balanceCents - paidBalanceCents),
+      },
+      conversations: convRows.map((c) => ({
+        id: c.id,
+        title: c.title,
+        preview: c.preview,
+        pinned: Boolean(c.pinned),
+        archivedAt: c.archived_at,
+        metadata: c.metadata ?? {},
+        createdAt: c.created_at,
+        updatedAt: c.updated_at,
+      })),
+      jobs: jobRows.map((row) => mapAdminJob(row, env)),
+    });
   }
 
   // GET /api/admin/coupons

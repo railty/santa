@@ -31,7 +31,7 @@ import {
   listSupportTickets,
   type SupportSubmissionInput,
 } from "./services/support.js";
-import { resolveOptionalUser, verifyAuthenticatedUser } from "./services/supabase.js";
+import { resolveOptionalUser, supabaseAdmin, verifyAuthenticatedUser } from "./services/supabase.js";
 import { startSupabaseWorkerLoop } from "./worker/processJob.js";
 
 const SERVER_VERSION: string = (() => {
@@ -86,6 +86,45 @@ app.get("/api/config", (_req, res) => {
       emailEnabled: config.email.enabled,
     },
   });
+});
+
+const ALLOWED_SAMPLE_VIDEO_IDS = new Set([
+  "fireplace_cabin",
+  "cookie_kitchen",
+  "northern_lights",
+  "toy_workshop",
+  "reindeer_stable",
+  "mailroom_globe",
+]);
+
+app.post("/api/events/sample-video", async (req, res) => {
+  const body = (req.body ?? {}) as { videoId?: unknown; source?: unknown };
+  const videoId = typeof body.videoId === "string" ? body.videoId.trim() : "";
+  if (!ALLOWED_SAMPLE_VIDEO_IDS.has(videoId)) {
+    res.status(400).json({ error: "Invalid videoId" });
+    return;
+  }
+  const source = body.source === "scene_picker" ? "scene_picker" : "chat_starter";
+
+  if (supabaseAdmin) {
+    void (async () => {
+      try {
+        const user = await resolveOptionalUser(req.header("authorization"));
+        const { error } = await supabaseAdmin.from("santa_sample_video_clicks").insert({
+          video_id: videoId,
+          source,
+          user_id: user?.id ?? null,
+        });
+        if (error) {
+          console.warn("[sample-video-click] Supabase insert failed:", error.message);
+        }
+      } catch (err) {
+        console.warn("[sample-video-click] Failed to record click:", err);
+      }
+    })();
+  }
+
+  res.status(202).json({ ok: true });
 });
 
 app.use("/api/admin", createAdminRouter());

@@ -1147,6 +1147,75 @@ async function handleR2Media(request: Request, r2Key: string, env: WorkerEnv): P
   return new Response(object.body, { status: 200, headers });
 }
 
+const ALLOWED_SAMPLE_VIDEO_IDS = new Set([
+  "fireplace_cabin",
+  "cookie_kitchen",
+  "northern_lights",
+  "toy_workshop",
+  "reindeer_stable",
+  "mailroom_globe",
+]);
+
+async function handleSampleVideoClick(
+  request: Request,
+  env: WorkerEnv,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  let body: { videoId?: unknown; source?: unknown };
+  try {
+    body = (await request.json()) as { videoId?: unknown; source?: unknown };
+  } catch {
+    return json({ error: "Invalid JSON body" }, 400);
+  }
+
+  const videoId = typeof body.videoId === "string" ? body.videoId.trim() : "";
+  if (!ALLOWED_SAMPLE_VIDEO_IDS.has(videoId)) {
+    return json({ error: "Invalid videoId" }, 400);
+  }
+
+  const source = body.source === "scene_picker" ? "scene_picker" : "chat_starter";
+
+  if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+    const authHeader = request.headers.get("Authorization") || "";
+    ctx.waitUntil(
+      (async () => {
+        try {
+          let userId: string | null = null;
+          if (authHeader.startsWith("Bearer ")) {
+            const user = await resolveOptionalUser(request, env);
+            userId = user?.id ?? null;
+          }
+          const res = await fetch(
+            `${env.SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/santa_sample_video_clicks`,
+            {
+              method: "POST",
+              headers: {
+                ...supabaseHeaders(env),
+                Prefer: "return=minimal",
+              },
+              body: JSON.stringify({
+                video_id: videoId,
+                source,
+                user_id: userId,
+              }),
+            },
+          );
+          if (!res.ok) {
+            const detail = await res.text().catch(() => "");
+            console.warn(
+              `[sample-video-click] Supabase insert failed (${res.status}): ${detail.slice(0, 200)}`,
+            );
+          }
+        } catch (err) {
+          console.warn("[sample-video-click] Failed to record click:", err);
+        }
+      })(),
+    );
+  }
+
+  return json({ ok: true }, 202);
+}
+
 export default {
   async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -1207,6 +1276,10 @@ export default {
 
     if (pathname === "/api/support" && request.method === "POST") {
       return handleSupportSubmit(request, env);
+    }
+
+    if (pathname === "/api/events/sample-video" && request.method === "POST") {
+      return handleSampleVideoClick(request, env, ctx);
     }
 
     if (pathname === "/api/santa-avatar" && request.method === "GET") {
