@@ -1,5 +1,6 @@
 import { AlertTriangle, ArrowLeft, KeyRound, Loader2, Mail, Sparkles, Wallet, X } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { trackEmailGateStep } from "../lib/analytics";
 import { useAuthStore } from "../store/useAuthStore";
 import { formatCents, useCreditsStore } from "../store/useCreditsStore";
 
@@ -25,7 +26,39 @@ export function AuthUpgradeModal() {
 
   const [emailInput, setEmailInput] = useState("");
   const [otpInput, setOtpInput] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resentNotice, setResentNotice] = useState(false);
+  const autoSubmittedCodeRef = useRef<string | null>(null);
   const inAppWebView = isEmbeddedInAppBrowser();
+
+  // Measure gate entry once per open.
+  const wasOpenRef = useRef(false);
+  useEffect(() => {
+    if (open && !wasOpenRef.current) trackEmailGateStep("opened");
+    wasOpenRef.current = open;
+  }, [open ]);
+
+  // Prefill the email if we restored a mid-OTP session after an app switch.
+  useEffect(() => {
+    if (otpEmail && !emailInput) setEmailInput(otpEmail);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [otpEmail]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
+
+  // Auto-submit as soon as 6 digits are in (typed, pasted, or autofilled) —
+  // one less tap at the exact moment people abandon.
+  useEffect(() => {
+    if (!open || !otpEmail || isSubmitting) return;
+    if (otpInput.length === 6 && autoSubmittedCodeRef.current !== otpInput) {
+      autoSubmittedCodeRef.current = otpInput;
+      void verifyEmailOtp(otpInput);
+    }
+  }, [open, otpEmail, otpInput, isSubmitting, verifyEmailOtp]);
 
   if (!open) return null;
 
@@ -39,7 +72,23 @@ export function AuthUpgradeModal() {
     e.preventDefault();
     const ok = await requestEmailUpgrade(emailInput);
     if (ok) {
+      trackEmailGateStep("code_sent");
       setOtpInput("");
+      autoSubmittedCodeRef.current = null;
+      setResentNotice(false);
+      setResendCooldown(30);
+    }
+  };
+
+  const handleResend = async () => {
+    if (!otpEmail || resendCooldown > 0) return;
+    const ok = await requestEmailUpgrade(otpEmail);
+    if (ok) {
+      trackEmailGateStep("code_resent");
+      setOtpInput("");
+      autoSubmittedCodeRef.current = null;
+      setResentNotice(true);
+      setResendCooldown(30);
     }
   };
 
@@ -101,6 +150,11 @@ export function AuthUpgradeModal() {
                 </span>
               )}
             </div>
+            {pendingScript.lines[0] && (
+              <p className="mt-1.5 truncate text-[11px] italic leading-snug text-emerald-900/80 dark:text-emerald-200/80">
+                &ldquo;{pendingScript.lines[0]}&rdquo;
+              </p>
+            )}
             <ul className="mt-1.5 space-y-1 text-[11px] leading-snug text-emerald-900/90 dark:text-emerald-200/90">
               <li>
                 <strong>New accounts:</strong> Includes{" "}
@@ -205,11 +259,14 @@ export function AuthUpgradeModal() {
                 ) : (
                   <Mail className="h-4 w-4" />
                 )}
-                <span>Send verification code</span>
+                <span>Email me the code — start filming</span>
               </button>
             </form>
 
             <p className="text-center text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+              {pendingScript
+                ? `${pendingScript.childName}'s script is saved — if you switch apps to get the code, come back to this tab and you'll pick up right here. `
+                : ""}
               We only use your email to sign you in and send your video link — never sold or shared
               for marketing.{" "}
               <a
@@ -237,8 +294,13 @@ export function AuthUpgradeModal() {
               We sent a 6-digit verification code to{" "}
               <strong className="font-semibold">{otpEmail}</strong>.
               {inAppWebView
-                ? " Stay on this screen and enter the 6-digit code below to start filming right away."
-                : " Enter the 6-digit code below (or click the link in your email) to verify and continue."}
+                ? " Switch to your email, grab the code, then come back to this tab — your script is saved and this screen will be waiting."
+                : " Enter the 6-digit code below (or click the link in your email) to verify and continue."}{" "}
+              Don&apos;t see it within a minute? Check your spam or junk folder — it may have
+              landed there.
+              {resentNotice && (
+                <span className="mt-1 block font-semibold">New code sent.</span>
+              )}
             </div>
 
             <div>
@@ -248,11 +310,11 @@ export function AuthUpgradeModal() {
                 </label>
                 <button
                   type="button"
-                  disabled={isSubmitting}
-                  onClick={() => void requestEmailUpgrade(otpEmail)}
+                  disabled={isSubmitting || resendCooldown > 0}
+                  onClick={() => void handleResend()}
                   className="text-[11px] font-medium text-amber-700 hover:underline disabled:opacity-50 dark:text-amber-300"
                 >
-                  Resend code
+                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend code"}
                 </button>
               </div>
               <div className="relative">
@@ -264,8 +326,11 @@ export function AuthUpgradeModal() {
                   autoComplete="one-time-code"
                   required
                   autoFocus
+                  maxLength={6}
                   value={otpInput}
-                  onChange={(e) => setOtpInput(e.target.value)}
+                  onChange={(e) =>
+                    setOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
                   placeholder="123456"
                   className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pl-9 pr-3 font-mono text-sm tracking-widest text-slate-900 placeholder:text-slate-400 focus:border-red-500 focus:bg-white focus:outline-none dark:border-white/15 dark:bg-slate-950 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-amber-400 dark:focus:bg-slate-950"
                 />
@@ -288,7 +353,7 @@ export function AuthUpgradeModal() {
                 className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-red-900/30 transition hover:from-red-500 hover:to-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                <span>Verify &amp; continue</span>
+                <span>Verify &amp; start filming</span>
               </button>
             </div>
           </form>

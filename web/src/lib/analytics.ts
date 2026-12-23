@@ -136,6 +136,13 @@ export function trackInitiateCheckout(params: {
   });
 }
 
+/** Fired at each email-gate step so gate drop-off is measurable */
+export function trackEmailGateStep(step: "opened" | "code_sent" | "code_resent") {
+  safeFbq("trackCustom", "EmailGateStep", { step });
+  safeGtag("email_gate_step", { step });
+  safeUet("email_gate_step", { event_label: step });
+}
+
 /** Fired once per session/user when a guest completes email OTP or Google sign-in */
 export function trackCompleteRegistration(userId: string, method: "email_otp" | "oauth") {
   if (typeof window === "undefined") return;

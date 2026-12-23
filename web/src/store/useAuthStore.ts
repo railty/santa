@@ -41,6 +41,44 @@ interface AuthState {
 
 const PENDING_SCRIPT_STORAGE_KEY = "santa_pending_script_v1";
 const PENDING_SCRIPT_TTL_MS = 30 * 60 * 1000;
+const OTP_EMAIL_STORAGE_KEY = "santa_otp_email_v1";
+// Same window as the pending script: long enough to switch to a mail app
+// and come back, short enough not to resurrect a stale gate days later.
+const OTP_EMAIL_TTL_MS = PENDING_SCRIPT_TTL_MS;
+
+function saveOtpEmailToStorage(email: string | null) {
+  try {
+    if (email) {
+      localStorage.setItem(
+        OTP_EMAIL_STORAGE_KEY,
+        JSON.stringify({ email, savedAt: Date.now() }),
+      );
+    } else {
+      localStorage.removeItem(OTP_EMAIL_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadOtpEmailFromStorage(): string | null {
+  try {
+    const raw = localStorage.getItem(OTP_EMAIL_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { email?: string; savedAt?: number };
+    if (
+      typeof parsed.email !== "string" ||
+      typeof parsed.savedAt !== "number" ||
+      Date.now() - parsed.savedAt > OTP_EMAIL_TTL_MS
+    ) {
+      localStorage.removeItem(OTP_EMAIL_STORAGE_KEY);
+      return null;
+    }
+    return parsed.email;
+  } catch {
+    return null;
+  }
+}
 
 interface StoredPendingScript {
   script: SantaScriptDraft;
@@ -100,9 +138,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   authError: null,
   isSubmitting: false,
 
-  upgradeModalOpen: false,
+  // If the visitor left mid-OTP (e.g. switched to their mail app and the
+  // in-app browser reloaded), reopen the gate exactly where they left it:
+  // pending script + email restored, waiting for the code.
+  upgradeModalOpen: Boolean(
+    loadPendingScriptFromStorage() && loadOtpEmailFromStorage(),
+  ),
   pendingScript: loadPendingScriptFromStorage(),
-  otpEmail: null,
+  otpEmail: loadOtpEmailFromStorage(),
 
   initAuth: async () => {
     if (!supabase) {
@@ -135,7 +178,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
 
       if (data.session) {
-        set({ ...deriveUserFields(data.session), initialized: true });
+        const derived = deriveUserFields(data.session);
+        if (!derived.isAnonymous) {
+          // Already verified (e.g. returned via magic link): don't resurrect
+          // a restored OTP gate over a signed-in session.
+          saveOtpEmailToStorage(null);
+          set({ ...derived, initialized: true, upgradeModalOpen: false, otpEmail: null });
+        } else {
+          set({ ...derived, initialized: true });
+        }
         return;
       }
 
@@ -169,6 +220,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   closeUpgradeModal: () => {
+    // Deliberate close ends the resume: don't reopen the gate on next load.
+    saveOtpEmailToStorage(null);
     set({
       upgradeModalOpen: false,
       authError: null,
@@ -187,7 +240,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return script;
   },
 
-  resetOtpStep: () => set({ otpEmail: null, authError: null }),
+  resetOtpStep: () => {
+    saveOtpEmailToStorage(null);
+    set({ otpEmail: null, authError: null });
+  },
 
   requestEmailUpgrade: async (rawEmail) => {
     if (!supabase) return false;
@@ -219,6 +275,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return false;
       }
 
+      saveOtpEmailToStorage(email);
       set({
         isSubmitting: false,
         otpEmail: email,
@@ -260,6 +317,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (!derived.isAnonymous && derived.user?.id) {
         trackCompleteRegistration(derived.user.id, "email_otp");
       }
+      saveOtpEmailToStorage(null);
       set({
         ...derived,
         isSubmitting: false,
@@ -331,9 +389,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const { data } = await supabase.auth.signInAnonymously({
         options: { data: { project: "santa" } },
       });
+      saveOtpEmailToStorage(null);
       set({
         ...deriveUserFields(data.session),
         isSubmitting: false,
+        otpEmail: null,
       });
     } catch (err) {
       set({
