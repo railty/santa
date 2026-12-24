@@ -156,20 +156,27 @@ export function AuthUpgradeModal() {
               </p>
             )}
             <ul className="mt-1.5 space-y-1 text-[11px] leading-snug text-emerald-900/90 dark:text-emerald-200/90">
-              <li>
-                <strong>New accounts:</strong> Includes{" "}
-                <strong className="font-mono">{formatCents(pricing.welcomeCreditCents)}</strong>{" "}
-                free welcome credit
-                {welcomeCoversVideo ? (
-                  <>
-                    {" "}
-                    (<strong className="font-mono">{formatCents(welcomeRemainingCents)}</strong>{" "}
-                    left after this video — $0.00 due today).
-                  </>
-                ) : (
-                  "."
-                )}
-              </li>
+              {pricing.welcomeCreditCents > 0 ? (
+                <li>
+                  <strong>New accounts:</strong> Includes{" "}
+                  <strong className="font-mono">{formatCents(pricing.welcomeCreditCents)}</strong>{" "}
+                  free welcome credit
+                  {welcomeCoversVideo ? (
+                    <>
+                      {" "}
+                      (<strong className="font-mono">{formatCents(welcomeRemainingCents)}</strong>{" "}
+                      left after this video — $0.00 due today).
+                    </>
+                  ) : (
+                    "."
+                  )}
+                </li>
+              ) : (
+                <li>
+                  <strong>New accounts:</strong> Add credits or redeem a coupon after signing in to
+                  generate this video.
+                </li>
+              )}
               <li>
                 <strong>Returning accounts:</strong> Deducts{" "}
                 <strong className="font-mono">{formatCents(pendingCostCents)}</strong> from your

@@ -15,7 +15,7 @@ export interface InsufficientCreditContext {
 }
 
 const DEFAULT_PRICING: CreditPricing = {
-  welcomeCreditCents: 1000,
+  welcomeCreditCents: 0,
   price15sCents: 499,
   price30sCents: 899,
   allowedTopupCents: [1000, 2500, 5000, 10000],

@@ -383,11 +383,11 @@ app.post("/api/videos", async (req, res) => {
 app.get("/api/credits", async (req, res) => {
   if (config.queue.mode !== "supabase") {
     res.json({
-      balanceCents: 1000,
+      balanceCents: 0,
       hasWallet: false,
       isAnonymous: true,
       pricing: {
-        welcomeCreditCents: 1000,
+        welcomeCreditCents: 0,
         price15sCents: 499,
         price30sCents: 899,
         allowedTopupCents: [1000, 2500, 5000, 10000],

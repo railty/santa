@@ -292,8 +292,8 @@ export function ScriptCard({ messageId, script }: ScriptCardProps) {
       </div>
       {!isLocked && authEnabled && isAnonymous && (
         <p className="mt-2 text-right text-[11px] text-slate-500 dark:text-slate-400">
-          Next step: your email, so we can send you the finished video. No card
-          needed{coveredByFreeCredit ? " — this one is covered by free credit" : ""}.
+          Next step: your email, so we can send you the finished video.
+          {coveredByFreeCredit ? " No card needed — this one is covered by free credit." : ""}
         </p>
       )}
     </div>

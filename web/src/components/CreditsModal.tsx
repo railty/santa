@@ -126,7 +126,13 @@ export function CreditsModal() {
           </div>
           <div className="flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-1 text-[11px] font-medium text-amber-700 shadow-2xs dark:bg-slate-950/60 dark:text-amber-300">
             <Sparkles className="h-3.5 w-3.5" />
-            <span>{isAnonymous ? "Welcome credit" : "Active wallet"}</span>
+            <span>
+              {isAnonymous
+                ? pricing.welcomeCreditCents > 0
+                  ? "Welcome credit"
+                  : "Guest wallet"
+                : "Active wallet"}
+            </span>
           </div>
         </div>
 
